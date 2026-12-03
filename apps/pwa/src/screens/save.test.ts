@@ -3,67 +3,85 @@ import { describe, expect, it } from 'vitest';
 import { renderApp } from '../test-utils';
 
 const shareAt = (url: string) => `?share=${encodeURIComponent(url)}#/`;
+const SHEET = { name: 'Colocar guardado' };
 
-describe('Save sheet from the share target', () => {
-  it('should save the shared link and offer to classify it', async () => {
+describe('Place sheet from the share target', () => {
+  it('should save the shared link and offer to place it', async () => {
     const { app } = await renderApp(shareAt('https://www.reddit.com/r/Madrid/comments/9xyz/belen'));
 
-    const sheet = await screen.findByRole('dialog', { name: /Guardado:/ });
-    expect(
-      within(sheet).getByText('Ya está en Stash. Si quieres, clasifícalo ahora.'),
-    ).toBeTruthy();
+    const sheet = await screen.findByRole('dialog', SHEET);
+    expect(within(sheet).getByText('Guardado.')).toBeTruthy();
     expect(location.search).toBe('');
     const saved = app.items.find((item) => item.url.includes('9xyz'));
     expect(saved?.origin).toBe('r/Madrid');
-    expect(saved?.source).toBe('reddit');
+    expect(saved?.categoryId).toBeNull();
   });
 
-  it('should say a shared link was already saved and take to the existing item', async () => {
-    const url = 'https://lacocinaordenada.es/organizar-la-despensa';
-    const { app } = await renderApp(shareAt(url));
+  it('should say a shared link was already saved and not create another', async () => {
+    const { app } = await renderApp(shareAt('https://lacocinaordenada.es/organizar-la-despensa'));
     const before = app.items.length;
 
-    const sheet = await screen.findByRole('dialog', { name: /Ya estaba guardado:/ });
-    expect(within(sheet).getByText('Ya estaba guardado')).toBeTruthy();
-    expect(
-      within(sheet).getByText('Lo guardaste antes. Puedes abrirlo o clasificarlo.'),
-    ).toBeTruthy();
-    expect(within(sheet).getByRole('button', { name: 'Importante' })).toBeTruthy();
-    expect(app.items).toHaveLength(before);
+    const sheet = await screen.findByRole('dialog', SHEET);
 
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Abrir' }));
+    expect(within(sheet).getByText('Ya lo tenías guardado.')).toBeTruthy();
+    expect(app.items).toHaveLength(before);
+  });
+
+  it('should place it in a category and leave the inbox', async () => {
+    const { app } = await renderApp(shareAt('https://example.com/articulo'));
+    const sheet = await screen.findByRole('dialog', SHEET);
+
+    await fireEvent.click(within(sheet).getByRole('button', { name: /^Casa/ }));
 
     await waitFor(() => expect(app.sheet).toBeNull());
-    expect(app.router.route).toEqual({ name: 'item', id: 'item-despensa' });
+    const saved = app.items.find((item) => item.url === 'https://example.com/articulo');
+    expect(saved?.categoryId).toBe('cat-casa');
   });
 
-  it('should not show the already-saved notice for a new link', async () => {
-    await renderApp(shareAt('https://example.com/nuevo'));
+  it('should place it in a subcategory and offer it first the next time', async () => {
+    const { app } = await renderApp(shareAt('https://example.com/postre'));
+    const sheet = await screen.findByRole('dialog', SHEET);
 
-    await screen.findByRole('dialog', { name: /Guardado:/ });
-    expect(screen.queryByText('Ya estaba guardado')).toBeNull();
+    await fireEvent.click(within(sheet).getByRole('button', { name: /^Postres/ }));
+
+    await waitFor(() => expect(app.sheet).toBeNull());
+    const saved = app.items.find((item) => item.url === 'https://example.com/postre');
+    expect(saved?.categoryId).toBe('sub-postres');
+    expect(app.recent[0]).toBe('sub-postres');
   });
 
-  it('should leave it unsorted when closed without touching anything', async () => {
+  it('should star it from the sheet without closing it', async () => {
+    const { app } = await renderApp(shareAt('https://example.com/importante'));
+    const sheet = await screen.findByRole('dialog', SHEET);
+
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Importante' }));
+
+    await waitFor(() =>
+      expect(app.items.find((item) => item.url.endsWith('/importante'))?.starred).toBe(true),
+    );
+    expect(app.sheet).not.toBeNull();
+  });
+
+  it('should leave it in the inbox when closed without touching anything', async () => {
     const { app } = await renderApp(shareAt('https://example.com/articulo'));
-    const sheet = await screen.findByRole('dialog', { name: /Guardado:/ });
+    const sheet = await screen.findByRole('dialog', SHEET);
 
     await fireEvent.keyDown(sheet, { key: 'Escape' });
 
     await waitFor(() => expect(app.sheet).toBeNull());
     const saved = app.items.find((item) => item.url === 'https://example.com/articulo');
     expect(saved?.categoryId).toBeNull();
-    expect(screen.getByRole('region', { name: /Sin clasificar \(3\)/ })).toBeTruthy();
+    expect(screen.getByText('4 por colocar')).toBeTruthy();
   });
 
-  it('should create a category from the sheet', async () => {
+  it('should create a category from the sheet and place the item in it', async () => {
     const { app } = await renderApp(shareAt('https://x.com/alguien/status/42'));
-    const sheet = await screen.findByRole('dialog', { name: /Guardado:/ });
+    const sheet = await screen.findByRole('dialog', SHEET);
 
-    await fireEvent.click(within(sheet).getByRole('button', { name: /Nueva/ }));
-    const field = within(sheet).getByRole('textbox', { name: 'Nombre de la categoría nueva' });
-    await fireEvent.input(field, { target: { value: 'Lecturas' } });
-    await fireEvent.keyDown(field, { key: 'Enter' });
+    await fireEvent.input(within(sheet).getByLabelText('Nueva categoría'), {
+      target: { value: 'Lecturas' },
+    });
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Crear y colocar' }));
 
     await waitFor(() => {
       const saved = app.items.find((item) => item.url.includes('/status/42'));
@@ -71,14 +89,29 @@ describe('Save sheet from the share target', () => {
     });
   });
 
-  it('should queue the link offline and say so', async () => {
-    const { app } = await renderApp(shareAt('https://example.com/sin-red'), { online: false });
+  it('should create a subcategory from the sheet', async () => {
+    const { app } = await renderApp(shareAt('https://example.com/sopa'));
+    const sheet = await screen.findByRole('dialog', SHEET);
 
-    const sheet = await screen.findByRole('dialog', { name: /En cola:/ });
-    expect(within(sheet).getByText('Sin conexión')).toBeTruthy();
-    expect(within(sheet).queryByRole('button', { name: 'Importante' })).toBeNull();
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Vale' }));
-    expect(app.sheet).toBeNull();
+    await fireEvent.input(within(sheet).getByLabelText('Nueva categoría'), {
+      target: { value: 'Sopas' },
+    });
+    await fireEvent.change(within(sheet).getByLabelText('Dentro de'), {
+      target: { value: 'cat-recetas' },
+    });
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Crear y colocar' }));
+
+    await waitFor(() => {
+      const saved = app.items.find((item) => item.url.endsWith('/sopa'));
+      expect(app.categoryPath(saved?.categoryId ?? null)).toBe('Recetas › Sopas');
+    });
+  });
+
+  it('should queue the link offline and say so', async () => {
+    await renderApp(shareAt('https://example.com/sin-red'), { online: false });
+
+    const sheet = await screen.findByRole('dialog', SHEET);
+    expect(within(sheet).getByText(/Guardado sin conexión/)).toBeTruthy();
   });
 
   it('should ignore a shared value that is not a web link', async () => {
@@ -100,12 +133,12 @@ describe('Save sheet from the share target', () => {
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
 
-    expect(await screen.findByRole('dialog', { name: /Guardado:/ })).toBeTruthy();
+    expect(await screen.findByRole('dialog', SHEET)).toBeTruthy();
   });
 
   it('should close the sheet with the system Back', async () => {
     const { app } = await renderApp(shareAt('https://example.com/atras'));
-    await screen.findByRole('dialog', { name: /Guardado:/ });
+    await screen.findByRole('dialog', SHEET);
 
     history.back();
 

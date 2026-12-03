@@ -32,7 +32,7 @@ describe('Sign in', () => {
     await type('Contraseña', 'calabaza-asada-2026');
     await fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pendientes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bandeja' })).toBeTruthy();
   });
 
   it('should not enter offline', async () => {
@@ -98,7 +98,7 @@ describe('Create account', () => {
     await fireEvent.click(screen.getByRole('checkbox'));
     await fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pendientes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bandeja' })).toBeTruthy();
     click.mockRestore();
   });
 
@@ -146,7 +146,7 @@ describe('Recover', () => {
     expect(app.recoveryCode).not.toBe('K7QF2M9XWD4R8HTNC3PV6YJBQ5LA');
     await fireEvent.click(screen.getByRole('checkbox'));
     await fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pendientes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bandeja' })).toBeTruthy();
   });
 
   it('should go back to sign in', async () => {

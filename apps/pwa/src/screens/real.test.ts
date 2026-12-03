@@ -49,7 +49,7 @@ describe('Accounts on the real service', () => {
     await fireEvent.click(screen.getByRole('checkbox'));
     await fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pendientes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bandeja' })).toBeTruthy();
     expect({ code: /^[0-9A-Z]{28}$/.test(code ?? ''), users: backend.accounts.users.size }).toEqual(
       { code: true, users: 1 },
     );
@@ -67,7 +67,7 @@ describe('Accounts on the real service', () => {
 
     await type('Contraseña', PASSWORD);
     await fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pendientes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bandeja' })).toBeTruthy();
   });
 
   it('should log out from the settings and come back to the sign-in screen', async () => {
@@ -123,7 +123,7 @@ describe('Saving and reading on the real service', () => {
     );
     const { app, stash } = await renderRealApp(`?share=${encodeURIComponent(ARTICLE)}#/`, device);
 
-    const sheet = await screen.findByRole('dialog', { name: /Guardado:/ });
+    const sheet = await screen.findByRole('dialog', { name: 'Colocar guardado' });
     await fireEvent.keyDown(sheet, { key: 'Escape' });
     await waitFor(() => expect(app.sheet).toBeNull());
     await stash.idle();
@@ -134,10 +134,10 @@ describe('Saving and reading on the real service', () => {
     });
     app.router.go({ name: 'item', id: saved?.id ?? '' });
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Cómo ordenar la despensa' }),
-    ).toBeTruthy();
-    expect(screen.getByText(/lentejas y arroz/)).toBeTruthy();
+    expect(((await screen.findByLabelText('Título')) as HTMLInputElement).value).toBe(
+      'Cómo ordenar la despensa',
+    );
+    expect(await screen.findByText(/lentejas y arroz/)).toBeTruthy();
     expect(document.querySelector('script')).toBeNull();
   });
 
@@ -147,7 +147,7 @@ describe('Saving and reading on the real service', () => {
 
     await renderRealApp(`?share=${encodeURIComponent(ARTICLE)}#/`, device);
 
-    expect(await screen.findByRole('dialog', { name: /En cola|Guardado/ })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Colocar guardado' })).toBeTruthy();
     expect(device.stash.sync.pendingUploads()).toBe(1);
   });
 
@@ -155,7 +155,7 @@ describe('Saving and reading on the real service', () => {
     const device = await signedUpDevice();
     const saved = await device.service.save(ARTICLE);
     await device.stash.idle();
-    const { app } = await renderRealApp(`#/leer/${saved.id}`, device);
+    const { app } = await renderRealApp(`#/ficha/${saved.id}`, device);
     await waitFor(() => expect(app.router.route.name).toBe('item'));
     device.backend.online = false;
 
@@ -169,7 +169,7 @@ describe('Saving and reading on the real service', () => {
 
   async function saveAndOpen(device: ReturnType<typeof realDevice>, url: string) {
     const { app, stash } = await renderRealApp(`?share=${encodeURIComponent(url)}#/`, device);
-    const sheet = await screen.findByRole('dialog', { name: /Guardado:/ });
+    const sheet = await screen.findByRole('dialog', { name: 'Colocar guardado' });
     await fireEvent.keyDown(sheet, { key: 'Escape' });
     await waitFor(() => expect(app.sheet).toBeNull());
     await stash.idle();
@@ -208,10 +208,14 @@ describe('Saving and reading on the real service', () => {
     expect(saved).toMatchObject({ source: 'tiktok', origin: '@ana' });
     app.router.go({ name: 'item', id: saved?.id ?? '' });
 
-    expect(await screen.findByText('@ana en TikTok')).toBeTruthy();
-    expect(screen.getByText('De TikTok, Stash guarda la vista previa y el enlace.')).toBeTruthy();
-    expect(screen.getAllByText(/Cómo ordenar la despensa #orden/).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: /Abrir en TikTok/ })).toHaveLength(1);
+    expect(((await screen.findByLabelText('Título')) as HTMLInputElement).value).toMatch(
+      /despensa/,
+    );
+    expect(screen.getByText(/Vídeo · TikTok, @ana/)).toBeTruthy();
+    expect((await screen.findAllByText(/Cómo ordenar la despensa #orden/)).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.getByRole('button', { name: /Abrir original/ })).toBeTruthy();
   });
 
   it('should title a post on X with its text', async () => {
@@ -236,7 +240,7 @@ describe('Saving and reading on the real service', () => {
 });
 
 describe('Thumbnails on the real service', () => {
-  it('should show the decrypted thumbnail in the list and in the reading view', async () => {
+  it('should show the decrypted thumbnail in the list and never load a third-party image', async () => {
     const backend = new FakeBackend();
     const image = 'https://cdn.example.com/cover.jpg';
     backend.pages.set(ARTICLE, webPage(ARTICLE, 'La despensa', ['Garbanzos con calabaza.'], image));
@@ -249,17 +253,13 @@ describe('Thumbnails on the real service', () => {
     await device.stash.idle();
 
     await renderRealApp('#/', device);
-    const row = await screen.findByRole('button', { name: /La despensa/ });
-    const inList = within(row).getByRole('presentation', { hidden: true });
-    await fireEvent.click(row);
-    await screen.findByRole('button', { name: 'Marcar leído' });
+    await screen.findByText('La despensa');
 
     expect({
-      list: inList.getAttribute('src')?.startsWith('blob:'),
-      reading: document.querySelectorAll('img[src^="blob:"]').length > 0,
+      list: document.querySelectorAll('img[src^="blob:"]').length > 0,
       thirdParty: [...document.querySelectorAll('img')].some((img) =>
         (img.getAttribute('src') ?? '').includes('cdn.example.com'),
       ),
-    }).toEqual({ list: true, reading: true, thirdParty: false });
+    }).toEqual({ list: true, thirdParty: false });
   });
 });

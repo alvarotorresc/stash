@@ -20,7 +20,7 @@ describe('Settings', () => {
     const { app } = await renderApp('#/ajustes');
 
     expect(screen.queryByRole('button', { name: /Etiquetas/ })).toBeNull();
-    await fireEvent.click(await screen.findByRole('button', { name: /Categorías 5/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Categorías 7/ }));
     expect(app.router.route.name).toBe('categories');
   });
 

@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { BottomBar, type Tab } from '@stash/ui';
+  import { AppHeader, BottomBar, SHELF_TABS, type ShelfTab } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
 
   interface Props {
-    active: Tab;
+    active: ShelfTab;
     children: Snippet;
   }
 
@@ -12,16 +12,22 @@
   const app = useApp();
 
   const routes = {
-    pending: { name: 'pending' },
-    search: { name: 'search' },
+    inbox: { name: 'inbox' },
     categories: { name: 'categories' },
+    all: { name: 'all' },
   } as const;
+
+  // Copies: the shared tab list is never changed.
+  const tabs = $derived(
+    SHELF_TABS.map((tab) => (tab.id === 'inbox' ? { ...tab, count: app.inboxCount } : { ...tab })),
+  );
 </script>
 
+<AppHeader onsettings={() => app.router.go({ name: 'settings' })} />
 <main class="content">
   {@render children()}
 </main>
-<BottomBar {active} onnavigate={(tab) => app.router.replace(routes[tab])} />
+<BottomBar {active} {tabs} onnavigate={(tab) => app.router.replace(routes[tab])} />
 
 <style>
   .content {

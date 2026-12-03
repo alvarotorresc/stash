@@ -3,15 +3,17 @@
   import { IconButton, UndoToast } from '@stash/ui';
   import { provideApp, type AppState } from './lib/app.svelte';
   import { readSharedParam } from './share';
+  import All from './screens/All.svelte';
   import Categories from './screens/Categories.svelte';
-  import Home from './screens/Home.svelte';
+  import Category from './screens/Category.svelte';
+  import Inbox from './screens/Inbox.svelte';
+  import ItemDetail from './screens/ItemDetail.svelte';
   import Login from './screens/Login.svelte';
-  import Reading from './screens/Reading.svelte';
+  import ManageCategories from './screens/ManageCategories.svelte';
   import Recover from './screens/Recover.svelte';
   import RecoveryCode from './screens/RecoveryCode.svelte';
   import Register from './screens/Register.svelte';
   import SaveFlow from './screens/SaveFlow.svelte';
-  import Search from './screens/Search.svelte';
   import Settings from './screens/Settings.svelte';
 
   interface Props {
@@ -41,7 +43,7 @@
     if (!app.session && !signedOutRoutes.includes(route.name)) {
       app.router.replace({ name: 'login' });
     } else if (app.session && signedOutRoutes.includes(route.name)) {
-      app.router.replace({ name: 'pending' });
+      app.router.replace({ name: 'inbox' });
     }
   });
 </script>
@@ -61,15 +63,21 @@
     {/if}
   {:else}
     {#if route.name === 'item'}
-      {#key route.id}<Reading id={route.id} />{/key}
-    {:else if route.name === 'search'}
-      <Search />
+      {#key route.id}<ItemDetail id={route.id} />{/key}
+    {:else if route.name === 'category'}
+      {#key `${route.id}/${route.subId ?? ''}/${route.unseen ?? false}`}
+        <Category id={route.id} subId={route.subId} unseen={route.unseen} />
+      {/key}
     {:else if route.name === 'categories'}
       <Categories />
+    {:else if route.name === 'all'}
+      <All />
+    {:else if route.name === 'manage'}
+      <ManageCategories />
     {:else if route.name === 'settings'}
       <Settings />
     {:else}
-      <Home />
+      <Inbox />
     {/if}
     <SaveFlow />
     {#if app.failure}

@@ -28,7 +28,7 @@
 
   function next() {
     app.recoveryCode = null;
-    app.router.replace({ name: 'pending' });
+    app.router.replace({ name: 'inbox' });
   }
 </script>
 
