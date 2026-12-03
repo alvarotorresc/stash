@@ -10,12 +10,14 @@ const leave = () => (prefersReducedMotion() ? 80 : DURATION.leave);
 const enter = () => (prefersReducedMotion() ? 120 : DURATION.fast);
 
 /** The placed card goes out with a fade. */
-export function cardOut(): TransitionConfig {
+export function cardOut(_node?: Element): TransitionConfig {
+  void _node;
   return { duration: leave(), easing: quintOut, css: (t) => `opacity: ${t}` };
 }
 
 /** The next card comes in after the previous one is gone, so they never overlap. */
-export function cardIn(): TransitionConfig {
+export function cardIn(_node?: Element): TransitionConfig {
+  void _node;
   return { duration: enter(), delay: leave(), easing: quintOut, css: (t) => `opacity: ${t}` };
 }
 
