@@ -20,8 +20,8 @@ never include it.
   the offline queue. If the server closes the session (password changed on another device), the
   app goes back to the sign-in screen with the email filled in and keeps the queue for the next
   login.
-- Saved content is shown as text, or as HTML passed through `sanitizeStoredHtml` right before it
-  is rendered. Images from saved pages never load from their site.
+- Saved content is shown only as plain text; no HTML is rendered. Images from saved pages never
+  load from their site.
 
 ## Scripts
 

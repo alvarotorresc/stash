@@ -7,19 +7,12 @@ device, never on the server.
 ## Usage
 
 ```ts
-import {
-  parseDocument,
-  parsePage,
-  parseRedditRss,
-  parseXOembed,
-  sanitizeStoredHtml,
-} from '@stash/reader';
+import { parseDocument, parsePage, parseRedditRss, parseXOembed } from '@stash/reader';
 
 parsePage(html, url); // web pages and Instagram (preview only)
 parseRedditRss(xml, url); // the post's .rss feed
 parseXOembed(oembedJson, url, pageHtml); // official oEmbed + og:image from the page
 parseDocument(document, location.href); // the tab open in the extension
-sanitizeStoredHtml(result.content.html); // always, right before rendering (see below)
 ```
 
 Every function returns a `ReaderResult` (see `src/types.ts`). They need a DOM (`DOMParser` and
@@ -79,17 +72,11 @@ All HTML goes through DOMPurify with a strict allow-list before it is returned:
 
 Parsing is always inert (`DOMParser`), so nothing runs or loads before sanitizing.
 
-### Rendering stored HTML
+### The app does not render HTML
 
-`content.html` is sanitized when it is extracted, but that is not enough: what is stored outlives
-the policy that produced it, and HTML can come back from places the app does not control. So the
-UI must pass it through `sanitizeStoredHtml` **every time, right before `{@html}`**, whether it
-comes from a fresh extraction, the local cache, sync, or a message from a content script.
-
-`sanitizeStoredHtml` uses the same allow-list, keeps `data-stash-src` only on `<img>` and only
-with an absolute public http(s) URL, and requires links to be absolute already. It is idempotent
-(`sanitizeStoredHtml(sanitizeStoredHtml(x)) === sanitizeStoredHtml(x)`) and leaves the output of
-the parsers unchanged, so applying it always costs nothing but a few milliseconds.
+`content.html` is sanitized when it is extracted and stored, but the interfaces do not paint it:
+they show `content.text` (and the description) as plain text. If a screen ever renders stored HTML
+again, it needs its own sanitizing step right before rendering.
 
 ### Text fields and canonical URL
 
@@ -109,9 +96,8 @@ The PWA and the extension must follow these rules when they show what this packa
 1. **Text fields** (`title`, `author`, `description`, `siteName`, `publishedAt`, `content.text`):
    always as text (`{title}` in Svelte), never with `{@html}`, `innerHTML` or attributes built by
    hand. They can contain markup characters straight from the page.
-2. **`content.html`**: only as `{@html sanitizeStoredHtml(item.content.html)}`, right before
-   rendering, also for HTML from the cache or sync. Render it inside a container of its own, with
-   no `id` the UI uses for something else.
+2. **`content.html`**: do not render it. Show `content.text` as text; keep line breaks with CSS
+   (`white-space: pre-line`), never by building markup.
 3. **Images** (`imageUrl` and `data-stash-src`): never put those URLs in `src`, in a CSS
    `background` or in a direct `fetch`. Download them through the proxy, which returns the bytes,
    and show only a `blob:` URL made from them (or the stored, encrypted thumbnail). To go through
@@ -137,8 +123,7 @@ The PWA and the extension must follow these rules when they show what this packa
 6. **Content Security Policy of the extension** (`content_security_policy.extension_pages` in the
    MV3 manifest): `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; img-src 'self' blob:
 data:; base-uri 'none'; frame-ancestors 'none'`, with `connect-src` limited to the API.
-7. **Trusted Types** (optional, where supported): `require-trusted-types-for 'script'` with a
-   single policy that calls `sanitizeStoredHtml`.
+7. **Trusted Types** (optional, where supported): `require-trusted-types-for 'script'`.
 8. **Extension messaging**: anything that comes from a content script is checked for shape and its
    HTML is sanitized again. Better still, the content script sends only `outerHTML` as text and
    the parsing happens in the extension page.

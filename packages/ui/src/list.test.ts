@@ -1,17 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  AppHeader,
-  GroupHeader,
-  IconButton,
-  ItemList,
-  ItemRow,
-  ScreenTitle,
-  Thumbnail,
-  UnsortedStrip,
-  rowExit,
-} from './index';
+import { AppHeader, IconButton, ItemList, ItemRow, ScreenTitle, Thumbnail, rowExit } from './index';
 
 const rows = createRawSnippet(() => ({ render: () => '<li>fila</li>' }));
 
@@ -85,45 +75,6 @@ describe('ItemList', () => {
     render(ItemList, { children: rows, bare: true });
 
     expect(screen.getByRole('list').classList.contains('bare')).toBe(true);
-  });
-});
-
-describe('GroupHeader', () => {
-  it('should render the group name and count as a heading', () => {
-    render(GroupHeader, { name: 'Alta', count: 2 });
-
-    expect(screen.getByRole('heading', { level: 2, name: 'Alta 2' })).toBeTruthy();
-  });
-
-  it('should honour the heading level', () => {
-    render(GroupHeader, { name: 'Baja', count: 1, level: 3 });
-
-    expect(screen.getByRole('heading', { level: 3 })).toBeTruthy();
-  });
-});
-
-describe('UnsortedStrip', () => {
-  it('should not render when nothing is unsorted', () => {
-    const { container } = render(UnsortedStrip, { count: 0, onclassify: () => {}, children: rows });
-
-    expect(container.querySelector('section')).toBeNull();
-  });
-
-  it('should show the count and open classification', async () => {
-    const onclassify = vi.fn();
-    render(UnsortedStrip, { count: 1, onclassify, children: rows });
-
-    expect(screen.getByRole('region', { name: 'Sin clasificar (1)' })).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Clasificar' }));
-
-    expect(onclassify).toHaveBeenCalledOnce();
-  });
-
-  it('should hide the Clasificar button offline', () => {
-    render(UnsortedStrip, { count: 2, online: false, onclassify: () => {}, children: rows });
-
-    expect(screen.queryByRole('button', { name: 'Clasificar' })).toBeNull();
-    expect(screen.getByText('fila')).toBeTruthy();
   });
 });
 
