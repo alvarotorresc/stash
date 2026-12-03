@@ -10,12 +10,10 @@ describe('Settings', () => {
     expect(screen.getByText(/te recuerda hasta el 5 dic/)).toBeTruthy();
   });
 
-  it('should open categories and tags', async () => {
+  it('should open categories', async () => {
     const { app } = await renderApp('#/ajustes');
 
-    await fireEvent.click(screen.getByRole('button', { name: /Etiquetas/ }));
-    expect(app.router.route.name).toBe('tags');
-    await fireEvent.click(await screen.findByRole('button', { name: 'Volver' }));
+    expect(screen.queryByRole('button', { name: /Etiquetas/ })).toBeNull();
     await fireEvent.click(await screen.findByRole('button', { name: /Categorías 5/ }));
     expect(app.router.route.name).toBe('categories');
   });

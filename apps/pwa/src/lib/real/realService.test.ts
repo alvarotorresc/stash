@@ -213,10 +213,10 @@ describe('createRealService', () => {
         found: (
           await service.search({
             query: 'lentejas',
-            status: 'all',
+            read: 'all',
+            starred: 'all',
             source: 'all',
             category: 'all',
-            priority: 'all',
           })
         ).map((result) => ({ id: result.item.id, snippet: !!result.snippet })),
       }).toEqual({
@@ -247,33 +247,36 @@ describe('createRealService', () => {
       expect(await service.getItem('missing')).toBeNull();
     });
 
-    it('should classify with tag names and undo a status to the one before', async () => {
+    it('should classify, star and undo a read mark to the one before', async () => {
       const { service } = await signedUp();
       const saved = await service.save(URL_A);
       const category = await service.createCategory('Casa');
 
-      await service.classify(saved.id, {
-        categoryId: category.id,
-        priority: 'medium',
-        tags: ['cena', 'Otoño'],
-      });
-      await service.setStatus(saved.id, 'read');
-      const undo = await service.setStatus(saved.id, 'discarded');
+      await service.classify(saved.id, { categoryId: category.id, starred: true });
+      await service.setRead(saved.id, true);
+      const undo = await service.setRead(saved.id, false);
       await undo();
       const item = await itemByUrl(service, URL_A);
 
       expect({
         category: item.categoryId,
-        priority: item.priority,
-        tags: item.tags,
-        status: item.status,
+        starred: item.starred,
+        read: item.read,
         counts: (await service.listCategories()).map((entry) => entry.count),
-      }).toEqual({
-        category: category.id,
-        priority: 'medium',
-        tags: ['cena', 'Otoño'],
-        status: 'read',
-        counts: [1],
+      }).toEqual({ category: category.id, starred: true, read: true, counts: [1] });
+    });
+
+    it('should delete an item and bring it back with undo', async () => {
+      const { service } = await signedUp();
+      const saved = await service.save(URL_A);
+
+      const undo = await service.deleteItem(saved.id);
+      const gone = (await service.listItems()).length;
+      await undo();
+
+      expect({ gone, back: (await service.listItems()).map((item) => item.id) }).toEqual({
+        gone: 0,
+        back: [saved.id],
       });
     });
 
@@ -282,10 +285,11 @@ describe('createRealService', () => {
       const saved = await service.save(URL_A);
       backend.online = false;
 
-      expect(await failure(service.classify(saved.id, { priority: 'high' }))).toBe(
+      expect(await failure(service.classify(saved.id, { starred: true }))).toBe(
         'ChangeError:offline',
       );
-      expect(await failure(service.setStatus(saved.id, 'read'))).toBe('ChangeError:offline');
+      expect(await failure(service.setRead(saved.id, true))).toBe('ChangeError:offline');
+      expect(await failure(service.deleteItem(saved.id))).toBe('ChangeError:offline');
     });
 
     it('should report a busy server and other failures apart', async () => {
@@ -294,7 +298,7 @@ describe('createRealService', () => {
       await stash.idle();
 
       backend.records.nextError = { status: 429, code: 'RATE_LIMITED' };
-      const busy = await failure(service.classify(saved.id, { priority: 'high' }));
+      const busy = await failure(service.classify(saved.id, { starred: true }));
       backend.records.nextError = { status: 413, code: 'QUOTA_EXCEEDED' };
       const quota = await failure(service.save(URL_B));
 
@@ -313,10 +317,10 @@ describe('createRealService', () => {
 
       const results = await service.search({
         query: '',
-        status: 'all',
+        read: 'all',
+        starred: 'all',
         source: 'all',
         category: 'none',
-        priority: 'all',
       });
 
       expect(results.map((result) => result.item.url)).toEqual([URL_B]);
@@ -422,22 +426,6 @@ describe('createRealService', () => {
         left: (await service.listCategories()).map((entry) => entry.name),
       }).toEqual({ reused: true, ordered: ['Trabajo', 'Hogar'], left: ['Hogar'] });
     });
-
-    it('should rename and delete tags by name', async () => {
-      const { service } = await signedUp();
-      const saved = await service.save(URL_A);
-      await service.classify(saved.id, { tags: ['cena', 'otoño'] });
-
-      await service.renameTag('cena', 'cenas');
-      await service.deleteTag('otoño');
-      await service.renameTag('no-existe', 'nada');
-      await service.deleteTag('no-existe');
-
-      expect({
-        tags: (await service.listTags()).map((tag) => `${tag.name}:${tag.count}`),
-        item: (await itemByUrl(service, URL_A)).tags,
-      }).toEqual({ tags: ['cenas:1'], item: ['cenas'] });
-    });
   });
 
   describe('export and connection', () => {
@@ -447,24 +435,35 @@ describe('createRealService', () => {
       const saved = await service.save(URL_A);
       await stash.idle();
       const category = await service.createCategory('Casa');
-      await service.classify(saved.id, { categoryId: category.id, tags: ['cena'] });
+      await service.classify(saved.id, { categoryId: category.id, starred: true });
+      await stash.change((sync) => sync.editItem(saved.id, { note: 'con ajo' }));
 
       const data = JSON.parse(await (await service.exportAll()).text()) as {
-        items: { title: string; category: string; tags: string[]; text: string }[];
+        items: {
+          title: string;
+          category: string;
+          starred: boolean;
+          read: boolean;
+          note: string;
+          text: string;
+        }[];
         categories: string[];
-        tags: string[];
       };
 
       expect({
-        item: data.items.map(({ title, category: name, tags }) => ({ title, name, tags })),
+        item: data.items.map(({ title, category: name, starred, read, note }) => ({
+          title,
+          name,
+          starred,
+          read,
+          note,
+        })),
         text: data.items[0]?.text.includes('Garbanzos'),
         categories: data.categories,
-        tags: data.tags,
       }).toEqual({
-        item: [{ title: 'La despensa', name: 'Casa', tags: ['cena'] }],
+        item: [{ title: 'La despensa', name: 'Casa', starred: true, read: false, note: 'con ajo' }],
         text: true,
         categories: ['Casa'],
-        tags: ['cena'],
       });
     });
 

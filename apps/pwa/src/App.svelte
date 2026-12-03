@@ -13,7 +13,6 @@
   import SaveFlow from './screens/SaveFlow.svelte';
   import Search from './screens/Search.svelte';
   import Settings from './screens/Settings.svelte';
-  import Tags from './screens/Tags.svelte';
 
   interface Props {
     app: AppState;
@@ -69,8 +68,6 @@
       <Categories />
     {:else if route.name === 'settings'}
       <Settings />
-    {:else if route.name === 'tags'}
-      <Tags />
     {:else}
       <Home />
     {/if}

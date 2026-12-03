@@ -9,7 +9,7 @@ import {
   type SearchResult,
   type StashService,
 } from '../service';
-import { toCategory, toDetail, toFilters, toItem, toTag } from './mapping';
+import { toCategory, toDetail, toFilters, toItem } from './mapping';
 
 /** Which screen asked: the same server answer means a different thing on each. */
 type AccountAction = 'enter' | 'recover' | 'confirm';
@@ -177,12 +177,17 @@ export function createRealService(stash: Stash): StashService {
       }
     },
 
-    async classify(id, { categoryId, priority, tags }) {
-      await change(() => sync.classify(id, { categoryId, priority, tags }));
+    async classify(id, { categoryId, starred }) {
+      await change(() => sync.classify(id, { categoryId, starred }));
     },
 
-    async setStatus(id, status) {
-      const undo = await change(() => sync.setStatus(id, status));
+    async setRead(id, read) {
+      const undo = await change(() => sync.setRead(id, read));
+      return () => change(undo);
+    },
+
+    async deleteItem(id) {
+      const undo = await change(() => sync.deleteItem(id));
       return () => change(undo);
     },
 
@@ -219,21 +224,6 @@ export function createRealService(stash: Stash): StashService {
       await change(() => sync.reorderCategories(ids));
     },
 
-    async listTags() {
-      await ready();
-      return sync.listTags().map(toTag);
-    },
-
-    async renameTag(name, newName) {
-      const tag = sync.listTags().find((entry) => entry.name === name);
-      if (tag) await change(() => sync.renameTag(tag.id, newName));
-    },
-
-    async deleteTag(name) {
-      const tag = sync.listTags().find((entry) => entry.name === name);
-      if (tag) await change(() => sync.deleteTag(tag.id));
-    },
-
     async exportAll() {
       await ready();
       const data = {
@@ -242,10 +232,12 @@ export function createRealService(stash: Stash): StashService {
           url: view.url,
           title: view.title,
           source: view.source,
-          status: view.status,
-          priority: view.priority,
+          type: view.type,
+          read: view.read,
+          readAt: view.readAt === null ? null : new Date(view.readAt).toISOString(),
+          starred: view.starred,
           category: view.category?.name ?? null,
-          tags: view.tags.map((tag) => tag.name),
+          note: view.note,
           savedAt: new Date(view.savedAt).toISOString(),
           preview: view.preview,
           thumbnail: view.thumbnail
@@ -254,7 +246,6 @@ export function createRealService(stash: Stash): StashService {
           text: view.content?.text ?? null,
         })),
         categories: sync.listCategories().map((entry) => entry.name),
-        tags: sync.listTags().map((entry) => entry.name),
       };
       return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     },

@@ -1,32 +1,23 @@
 <script lang="ts">
-  import {
-    EmptyState,
-    FilterSelect,
-    ItemList,
-    ItemRow,
-    PRIORITY_LABELS,
-    SearchField,
-    type Priority,
-  } from '@stash/ui';
+  import { EmptyState, FilterSelect, ItemList, ItemRow, SearchField } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
   import { SOURCE_LABELS, originLabel } from '../lib/format';
-  import type { SearchFilters, SearchResult, Source, Status } from '../lib/service';
+  import type { SearchFilters, SearchResult, Source } from '../lib/service';
   import TabLayout from './TabLayout.svelte';
 
   const app = useApp();
 
   let query = $state('');
-  let status = $state<Status | 'all'>('pending');
+  let read = $state<'unread' | 'read' | 'all'>('unread');
   let source = $state<Source | 'all'>('all');
   let category = $state('all');
-  let priority = $state<Priority | 'all'>('all');
+  let starred = $state<'starred' | 'all'>('all');
   let results = $state<SearchResult[]>([]);
   let searched = $state(false);
 
-  const statusOptions: { value: Status | 'all'; label: string }[] = [
-    { value: 'pending', label: 'Pendientes' },
+  const readOptions: { value: 'unread' | 'read' | 'all'; label: string }[] = [
+    { value: 'unread', label: 'Pendientes' },
     { value: 'read', label: 'Leídos' },
-    { value: 'discarded', label: 'Descartados' },
     { value: 'all', label: 'Cualquier estado' },
   ];
   const sourceOptions: { value: Source | 'all'; label: string }[] = [
@@ -36,12 +27,9 @@
       label: SOURCE_LABELS[value],
     })),
   ];
-  const priorityOptions: { value: Priority | 'all'; label: string }[] = [
-    { value: 'all', label: 'Prioridad' },
-    ...(Object.keys(PRIORITY_LABELS) as Priority[]).map((value) => ({
-      value,
-      label: PRIORITY_LABELS[value],
-    })),
+  const starredOptions: { value: 'starred' | 'all'; label: string }[] = [
+    { value: 'all', label: 'Importancia' },
+    { value: 'starred', label: 'Importantes' },
   ];
   const categoryOptions = $derived([
     { value: 'all', label: 'Categoría' },
@@ -51,7 +39,13 @@
 
   let latest = 0;
   $effect(() => {
-    const filters: SearchFilters = { query, status, source, category, priority };
+    const filters: SearchFilters = {
+      query,
+      read: read === 'all' ? 'all' : read === 'read',
+      starred: starred === 'starred' ? true : 'all',
+      source,
+      category,
+    };
     void app.items;
     const ticket = ++latest;
     void app.service.search(filters).then((found) => {
@@ -67,11 +61,11 @@
     `${results.length} ${results.length === 1 ? 'resultado' : 'resultados'}${where}`,
   );
 
-  /** Category and priority after the origin, as in the design: "· Madrid · Alta". */
+  /** Category and star after the origin: "· Madrid · Importante". */
   function extra(result: SearchResult) {
     const parts = [
       app.categoryName(result.item.categoryId),
-      result.item.priority ? PRIORITY_LABELS[result.item.priority] : undefined,
+      result.item.starred ? 'Importante' : undefined,
     ].filter(Boolean);
     return parts.length ? parts.join(' · ') : undefined;
   }
@@ -85,10 +79,10 @@
   <div class="filters" role="group" aria-label="Filtros">
     <FilterSelect
       label="Estado"
-      value={status}
-      options={statusOptions}
-      active={status !== 'pending'}
-      onchange={(value) => (status = value)}
+      value={read}
+      options={readOptions}
+      active={read !== 'unread'}
+      onchange={(value) => (read = value)}
     />
     <FilterSelect
       label="Origen"
@@ -105,11 +99,11 @@
       onchange={(value) => (category = value)}
     />
     <FilterSelect
-      label="Prioridad"
-      value={priority}
-      options={priorityOptions}
-      active={priority !== 'all'}
-      onchange={(value) => (priority = value)}
+      label="Importancia"
+      value={starred}
+      options={starredOptions}
+      active={starred !== 'all'}
+      onchange={(value) => (starred = value)}
     />
   </div>
 
