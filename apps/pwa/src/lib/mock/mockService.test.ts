@@ -139,6 +139,42 @@ describe('mock service', () => {
     expect(items.find((item) => item.id === 'item-calabaza')?.categoryId).toBeNull();
   });
 
+  it('should bring a deleted category back with undo: subcategories and every item', async () => {
+    const service = createMockService({ online: true });
+    const before = await service.listCategories();
+    const places = (items: { id: string; categoryId: string | null }[]) =>
+      items.map(({ id, categoryId }) => [id, categoryId]);
+    const itemsBefore = places(await service.listItems());
+
+    const undo = await service.deleteCategory('cat-recetas');
+    await undo();
+
+    expect(await service.listCategories()).toEqual(before);
+    expect(places(await service.listItems())).toEqual(itemsBefore);
+  });
+
+  it('should leave an item placed elsewhere since the category was deleted', async () => {
+    const service = createMockService({ online: true });
+
+    const undo = await service.deleteCategory('cat-recetas');
+    await service.place('item-tarta', 'cat-casa');
+    await service.deleteItem('item-calabaza');
+    await undo();
+
+    const items = await service.listItems();
+    expect(items.find((item) => item.id === 'item-tarta')?.categoryId).toBe('cat-casa');
+    expect(items.some((item) => item.id === 'item-calabaza')).toBe(false);
+  });
+
+  it('should refuse the undo of a deleted category without a connection', async () => {
+    const service = createMockService();
+    const undo = await service.deleteCategory('cat-viajes');
+    window.dispatchEvent(new Event('offline'));
+
+    await expect(undo()).rejects.toThrow('offline');
+    window.dispatchEvent(new Event('online'));
+  });
+
   it('should wait the configured latency', async () => {
     vi.useFakeTimers();
     const service = createMockService({ online: true, latency: 100 });

@@ -79,7 +79,7 @@
     const target = confirming;
     if (!target || !online) return;
     confirming = null;
-    await app.change(() => app.service.deleteCategory(target.category.id));
+    await app.discardCategory(target.category.id);
   }
 
   /** What deleting does, in a sentence, with the count. */

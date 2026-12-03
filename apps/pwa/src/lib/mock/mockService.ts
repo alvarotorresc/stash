@@ -451,10 +451,25 @@ export function createMockService(options: MockOptions = {}): StashService {
         id,
         ...categories.filter((entry) => entry.parentId === id).map((entry) => entry.id),
       ]);
+      const removed = categories.filter((category) => doomed.has(category.id));
+      const moved = items
+        .filter((item) => item.categoryId && doomed.has(item.categoryId))
+        .map((item) => ({ id: item.id, categoryId: item.categoryId }));
       categories = categories.filter((category) => !doomed.has(category.id));
       for (const item of items)
         if (item.categoryId && doomed.has(item.categoryId)) item.categoryId = null;
       notify();
+      return async () => {
+        await wait();
+        requireConnection();
+        categories = [...categories, ...removed.map((category) => ({ ...category }))];
+        for (const { id: itemId, categoryId } of moved) {
+          // An item deleted or placed elsewhere since stays as it is.
+          const item = items.find((candidate) => candidate.id === itemId);
+          if (item && item.categoryId === null) item.categoryId = categoryId;
+        }
+        notify();
+      };
     },
 
     async setCategoryView(id, view) {

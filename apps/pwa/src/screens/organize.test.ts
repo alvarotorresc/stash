@@ -233,6 +233,40 @@ describe('Manage categories', () => {
     expect(app.item('item-calabaza')?.categoryId).toBeNull();
   });
 
+  it('should offer Deshacer after deleting a category and bring everything back', async () => {
+    const { app } = await renderApp('#/categorias/gestionar');
+    const before = app.categories.map((c) => [c.id, c.name, c.parentId, c.view, c.order]);
+    const placed = ['item-tarta', 'item-calabaza', 'item-carbonara'].map((id) => [
+      id,
+      app.item(id)?.categoryId,
+    ]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Borrar Recetas' }));
+    const dialog = await screen.findByRole('dialog');
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Borrar categoría' }));
+
+    expect(await screen.findByText('Categoría borrada')).toBeTruthy();
+    await waitFor(() => expect(app.categories.map((c) => c.id)).not.toContain('sub-postres'));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }));
+
+    await waitFor(() => expect(app.categories.map((c) => c.id)).toContain('cat-recetas'));
+    expect(app.categories.map((c) => [c.id, c.name, c.parentId, c.view, c.order])).toEqual(
+      expect.arrayContaining(before),
+    );
+    expect(app.categories).toHaveLength(before.length);
+    expect(placed.map(([id]) => [id, app.item(id as string)?.categoryId])).toEqual(placed);
+  });
+
+  it('should not offer Deshacer when the deletion is cancelled', async () => {
+    await renderApp('#/categorias/gestionar');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Borrar Recetas' }));
+    const dialog = await screen.findByRole('dialog');
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    expect(screen.queryByText('Categoría borrada')).toBeNull();
+  });
+
   it('should delete a subcategory and keep its category', async () => {
     const { app } = await renderApp('#/categorias/gestionar');
 

@@ -236,7 +236,8 @@ export function createRealService(stash: Stash): StashService {
     },
 
     async deleteCategory(id) {
-      await change(() => sync.deleteCategory(id));
+      const undo = await change(() => sync.deleteCategory(id));
+      return () => change(undo);
     },
 
     async setCategoryView(id, view) {

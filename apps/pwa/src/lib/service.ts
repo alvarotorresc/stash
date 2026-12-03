@@ -169,9 +169,10 @@ export interface StashService {
   reorderCategories(ids: string[]): Promise<void>;
   /**
    * Deletes the category and its subcategories. Their items go back to the inbox; none is
-   * deleted.
+   * deleted. Returns the undo, which brings back the categories (name, order, view, parent) and
+   * puts each item back where it was.
    */
-  deleteCategory(id: string): Promise<void>;
+  deleteCategory(id: string): Promise<Undo>;
   setCategoryView(id: string, view: CategoryViewMode): Promise<void>;
 
   /** Everything the account holds, as a file. */

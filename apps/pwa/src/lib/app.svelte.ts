@@ -223,6 +223,13 @@ export class AppState {
     return done;
   }
 
+  /** Deletes the category; Deshacer brings it back with its subcategories and their items. */
+  async discardCategory(id: string): Promise<boolean> {
+    const done = await this.#withUndo('Categoría borrada', () => this.service.deleteCategory(id));
+    if (done) feedback('delete');
+    return done;
+  }
+
   async #withUndo(message: string, run: () => Promise<Undo>): Promise<boolean> {
     let undo: Undo | undefined;
     const done = await this.change(async () => {

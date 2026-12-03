@@ -560,6 +560,44 @@ describe('createRealService', () => {
       });
     });
 
+    it('should bring back a deleted category with its subcategories and every item', async () => {
+      const { service } = await signedUp();
+      const first = await service.save(URL_A);
+      const second = await service.save(URL_B);
+      const recetas = await service.createCategory('Recetas');
+      await service.setCategoryView(recetas.id, 'photos');
+      const postres = await service.createCategory('Postres', recetas.id);
+      await service.place(first.id, recetas.id);
+      await service.place(second.id, postres.id);
+      const before = await service.listCategories();
+
+      const undo = await service.deleteCategory(recetas.id);
+      const during = await service.listCategories();
+      await undo();
+
+      expect({
+        during,
+        categories: await service.listCategories(),
+        items: (await service.listItems()).map((item) => [item.id, item.categoryId]).sort(),
+      }).toEqual({
+        during: [],
+        categories: before,
+        items: [
+          [first.id, recetas.id],
+          [second.id, postres.id],
+        ].sort(),
+      });
+    });
+
+    it('should fail the undo of a deleted category without a connection', async () => {
+      const { backend, service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+      const undo = await service.deleteCategory(recetas.id);
+      backend.online = false;
+
+      expect(await failure(undo())).toBe('ChangeError:offline');
+    });
+
     it('should delete only a subcategory and leave its category and the items there', async () => {
       const { service } = await signedUp();
       const saved = await service.save(URL_A);
