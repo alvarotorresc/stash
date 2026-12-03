@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeText, truncate } from './text';
+import { normalizeParagraphs, normalizeText, truncate } from './text';
 
 describe('normalizeText', () => {
   it('should collapse whitespace inside lines and drop empty lines', () => {
@@ -19,6 +19,22 @@ describe('normalizeText', () => {
 
   it('should keep joiners used by emoji and scripts', () => {
     expect(normalizeText('👩‍💻 می‌خواهم')).toBe('👩‍💻 می‌خواهم');
+  });
+});
+
+describe('normalizeParagraphs', () => {
+  it('should keep line breaks and one blank line between paragraphs', () => {
+    expect(normalizeParagraphs('  Ingredients:  \n- 2 eggs\n\n\n\n\nSteps\n1. Mix  ')).toBe(
+      'Ingredients:\n- 2 eggs\n\nSteps\n1. Mix',
+    );
+  });
+
+  it('should treat Windows and old Mac line endings as line breaks', () => {
+    expect(normalizeParagraphs('a\r\nb\rc')).toBe('a\nb\nc');
+  });
+
+  it('should still collapse spaces inside a line and drop control and bidi characters', () => {
+    expect(normalizeParagraphs('a \t  b\u0007\nin\u202evoice')).toBe('a b\ninvoice');
   });
 });
 

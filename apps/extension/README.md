@@ -174,7 +174,7 @@ menu go through the proxy.
   by web pages or other extensions, and not encrypted at rest (like the PWA's `localStorage`).
   The data key is non-extractable and, as the core documents, not encrypted on disk either. The
   popup and the background load no remote code (`script-src 'self' 'wasm-unsafe-eval'`) and
-  sanitize every saved page before showing it (`sanitizeStoredHtml`, images never load), so the
+  show saved pages only as plain text (no HTML is rendered, images never load), so the
   defence is that no foreign script runs in the extension's pages.
 - **Reading pages.** The HTML read from the tab is parsed on the device by the reader (Readability
   and DOMPurify) in the popup; it never reaches `innerHTML` unsanitized.

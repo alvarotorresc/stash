@@ -16,8 +16,6 @@ export { default as DestinationButton } from './DestinationButton.svelte';
 export { default as DetailBlock } from './DetailBlock.svelte';
 export { default as ItemList } from './ItemList.svelte';
 export { default as ItemRow } from './ItemRow.svelte';
-export { default as GroupHeader } from './GroupHeader.svelte';
-export { default as UnsortedStrip } from './UnsortedStrip.svelte';
 export { default as Highlight } from './Highlight.svelte';
 export { rowExit, toastMotion } from './transitions';
 
@@ -54,22 +52,9 @@ export { default as Dialog } from './Dialog.svelte';
 
 export { default as CategoryList, type ListEntry } from './CategoryList.svelte';
 
-export { default as ReadingView } from './reading/ReadingView.svelte';
-export { default as ArticleContent } from './reading/ArticleContent.svelte';
-export { default as TweetContent } from './reading/TweetContent.svelte';
-export { default as RedditContent } from './reading/RedditContent.svelte';
-export { default as PreviewContent } from './reading/PreviewContent.svelte';
-
 export { default as PasswordMeter, type PasswordStrength } from './account/PasswordMeter.svelte';
 export { default as RecoveryCodeScreen } from './account/RecoveryCodeScreen.svelte';
 export { default as AccountForm } from './account/AccountForm.svelte';
 
 export { KIND_LABELS } from './types';
-export type {
-  CategoryOption,
-  ImageData,
-  SanitizedHtml,
-  SavedKind,
-  SavedStatus,
-  Tone,
-} from './types';
+export type { CategoryOption, ImageData, SavedKind, SavedStatus, Tone } from './types';

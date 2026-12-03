@@ -1,13 +1,14 @@
 import type { ItemView } from '@stash/core/sync';
 import { describe, expect, it } from 'vitest';
 import {
-  formatPublished,
+  MAX_CARD_DESCRIPTION,
+  MAX_SUMMARY,
+  cardDescription,
   originOf,
-  renderableHtml,
   safeHref,
-  toContent,
+  summaryOf,
+  toCategory,
   toDetail,
-  toFilters,
   toItem,
   toneOf,
 } from './mapping';
@@ -100,7 +101,22 @@ describe('safeHref', () => {
 describe('toItem', () => {
   it('should carry the type, the star and the note, and keep the placeholder tone stable', () => {
     const item = toItem(
-      view({ categoryId: 'c1', starred: true, type: 'reel', note: 'Con ajo', title: 'Mi título' }),
+      view({
+        categoryId: 'c1',
+        category: {
+          id: 'c1',
+          name: 'Recetas',
+          parentId: null,
+          view: 'list',
+          order: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        starred: true,
+        type: 'reel',
+        note: 'Con ajo',
+        title: 'Mi título',
+      }),
     );
 
     expect({
@@ -133,162 +149,147 @@ describe('toItem', () => {
   });
 });
 
-describe('toContent', () => {
-  it('should show nothing downloaded yet for a queued link', () => {
-    expect(toContent(view({ queued: true }))).toEqual({ kind: 'none' });
+describe('card and detail data', () => {
+  const text = (value: string, kind: 'article' | 'post' | 'tweet' | 'none' = 'article') => ({
+    kind,
+    text: value,
   });
 
-  it('should show the preview, not blocked, while the page is still being read', () => {
-    expect(toContent(view({ preview: preview({ description: 'Resumen' }) }))).toEqual({
-      kind: 'preview',
-      description: 'Resumen',
-      image: undefined,
-      blocked: false,
-    });
-  });
+  it('should show the title, the Spanish type and the short description', () => {
+    const item = toItem(
+      view({
+        type: 'reel',
+        title: 'Flan',
+        customTitle: 'Mi flan',
+        preview: preview({ description: 'Cuatro huevos.\n\nY leche.' }),
+      }),
+    );
 
-  it('should say X blocked reading when its post gave no text', () => {
-    const tweet = view({
-      url: 'https://x.com/ana/status/1',
-      source: 'x',
-      preview: preview(),
-      content: { kind: 'none', text: '' },
-    });
-
-    expect(toContent(tweet)).toMatchObject({ kind: 'preview', blocked: true });
-  });
-
-  it('should keep Instagram as a preview with its image', () => {
-    const post = view({
-      url: 'https://www.instagram.com/p/abc/',
-      source: 'instagram',
-      preview: preview({ description: 'Pie de foto' }),
-      content: { kind: 'none', text: '' },
-    });
-
-    expect(toContent(post, 'blob:stash/img')).toEqual({
-      kind: 'preview',
-      description: 'Pie de foto',
-      image: { src: 'blob:stash/img', alt: '' },
-      blocked: false,
+    expect({
+      title: item.title,
+      custom: item.customTitle,
+      label: item.typeLabel,
+      description: item.description,
+    }).toEqual({
+      title: 'Flan',
+      custom: 'Mi flan',
+      label: 'Reel',
+      description: 'Cuatro huevos. Y leche.',
     });
   });
 
-  it('should keep TikTok as a preview with the caption of the video', () => {
-    const video = view({
-      url: 'https://www.tiktok.com/@ana/video/1',
-      source: 'tiktok',
-      preview: preview({ description: 'Cómo ordenar la despensa #orden' }),
-      content: { kind: 'none', text: '' },
+  it.each([
+    ['reel', 'Reel'],
+    ['video', 'Vídeo'],
+    ['post', 'Post'],
+    ['article', 'Artículo'],
+  ] as const)('should label a %s as %s', (type, label) => {
+    expect(toItem(view({ type })).typeLabel).toBe(label);
+  });
+
+  it('should cut the description of the card, and not the summary', () => {
+    const long = `${'palabra '.repeat(100)}final`;
+    const detail = toDetail(view({ preview: preview({ description: long }) }));
+
+    expect(detail.description.length).toBeLessThanOrEqual(MAX_CARD_DESCRIPTION);
+    expect(detail.description.endsWith('…')).toBe(true);
+    expect(detail.summary.endsWith('final')).toBe(true);
+  });
+
+  it('should leave the description empty when the link says nothing', () => {
+    expect([cardDescription(null), cardDescription(undefined), cardDescription('  \n ')]).toEqual([
+      '',
+      '',
+      '',
+    ]);
+  });
+
+  it('should keep the line breaks of a caption in the summary', () => {
+    const caption = 'Flan\n\nIngredientes:\n- 4 huevos\n- leche';
+
+    expect(
+      summaryOf({ content: text('', 'none'), preview: preview({ description: caption }) }),
+    ).toBe(caption);
+  });
+
+  it('should prefer the extracted text and fall back to the description', () => {
+    expect(
+      summaryOf({
+        content: text('El texto del artículo.\n\nSegundo párrafo.'),
+        preview: preview({ description: 'Entradilla' }),
+      }),
+    ).toBe('El texto del artículo.\n\nSegundo párrafo.');
+    expect(summaryOf({ content: null, preview: preview({ description: 'Entradilla' }) })).toBe(
+      'Entradilla',
+    );
+    expect(summaryOf({ content: null, preview: null })).toBe('');
+  });
+
+  it('should cut the summary of a long article at the limit', () => {
+    const summary = summaryOf({ content: text('a'.repeat(MAX_SUMMARY * 3)), preview: null });
+
+    expect(summary).toHaveLength(MAX_SUMMARY);
+    expect(summary.endsWith('…')).toBe(true);
+  });
+
+  it('should not split an emoji when cutting', () => {
+    const summary = summaryOf({
+      content: text(`${'a'.repeat(MAX_SUMMARY - 2)}😀😀`),
+      preview: null,
     });
 
-    expect(toContent(video)).toEqual({
-      kind: 'preview',
-      description: 'Cómo ordenar la despensa #orden',
-      image: undefined,
-      blocked: false,
+    expect(() => encodeURIComponent(summary)).not.toThrow();
+  });
+
+  it('should keep markup in the summary as plain text', () => {
+    expect(summaryOf({ content: text('<img src=x onerror=alert(1)>'), preview: null })).toBe(
+      '<img src=x onerror=alert(1)>',
+    );
+  });
+
+  it('should tell ready, queued and unreadable apart', () => {
+    expect({
+      queued: toItem(view({ queued: true })).status,
+      notRead: toItem(view()).status,
+      empty: toItem(view({ preview: preview() })).status,
+      titled: toItem(view({ preview: preview({ title: 'Algo' }) })).status,
+      text: toItem(view({ preview: preview(), content: text('Hola') })).status,
+    }).toEqual({
+      queued: 'queued',
+      notRead: 'ready',
+      empty: 'unreadable',
+      titled: 'ready',
+      text: 'ready',
     });
   });
 
-  it('should show an article with its origin and reading time', () => {
-    const words = Array.from({ length: 450 }, () => 'palabra').join(' ');
-    const article = view({ content: { kind: 'article', html: `<p>${words}</p>`, text: words } });
-
-    expect(toContent(article)).toMatchObject({
-      kind: 'article',
-      meta: 'blog.example.com · 2 min',
-      html: `<p>${words}</p>`,
-    });
-  });
-
-  it('should point links saved against the app origin back to the article', () => {
-    const html = `<p><a href="${window.location.origin}/notas">notas</a></p>`;
-    const article = view({ content: { kind: 'article', html, text: 'notas' } });
-
-    expect(toContent(article)).toMatchObject({
-      html: expect.stringContaining('href="https://www.blog.example.com/notas"'),
-    });
-  });
-
-  it('should show a Reddit post with its author', () => {
-    const post = view({
-      url: 'https://www.reddit.com/r/askspain/comments/abc/x/',
-      source: 'reddit',
-      preview: preview({ author: '/u/carmen' }),
-      content: { kind: 'post', html: '<p>Texto</p>', text: 'Texto' },
-    });
-
-    expect(toContent(post)).toEqual({
-      kind: 'reddit',
-      meta: 'r/askspain · /u/carmen',
-      html: '<p>Texto</p>',
-    });
-  });
-
-  it('should show a post on X with author, handle and date', () => {
-    const tweet = view({
-      url: 'https://x.com/ana/status/1',
-      source: 'x',
-      preview: preview({ author: 'Ana Ruiz', publishedAt: '2026-10-14' }),
-      content: { kind: 'tweet', text: 'Hola' },
-    });
-
-    expect(toContent(tweet)).toEqual({
-      kind: 'tweet',
-      author: { name: 'Ana Ruiz', handle: '@ana' },
-      html: '<p>Hola</p>',
-      images: [],
-      date: formatPublished('2026-10-14'),
-    });
+  it('should read a category that no longer exists as the inbox', () => {
+    expect(toItem(view({ categoryId: 'gone', category: null })).categoryId).toBeNull();
   });
 
   it('should keep the detail and the list copy together', () => {
     const detail = toDetail(view({ queued: true }));
 
-    expect({ id: detail.id, content: detail.content }).toEqual({
+    expect({ id: detail.id, status: detail.status, summary: detail.summary }).toEqual({
       id: 'item-1',
-      content: { kind: 'none' },
+      status: 'queued',
+      summary: '',
     });
   });
 });
 
-describe('renderableHtml', () => {
-  it('should sanitize stored HTML again before it is shown', () => {
-    const html = renderableHtml({
-      html: '<p>Hola<img src="https://evil.example/x.png" onerror="alert(1)"></p><script>alert(2)</script>',
-      text: 'Hola',
-    });
-
-    expect({
-      script: html.includes('<script'),
-      handler: html.includes('onerror'),
-      remoteSrc: / src=/.test(html),
-      text: html.includes('Hola'),
-    }).toEqual({ script: false, handler: false, remoteSrc: false, text: true });
-  });
-
-  it('should escape text kept without HTML, one paragraph per line', () => {
-    expect(renderableHtml({ text: 'Uno <script>alert(1)</script>\n\nDos & tres' })).toBe(
-      '<p>Uno &lt;script&gt;alert(1)&lt;/script&gt;</p><p>Dos &amp; tres</p>',
-    );
-  });
-});
-
-describe('formatPublished', () => {
-  it('should format dates and leave out what it cannot read', () => {
-    expect({
-      none: formatPublished(null),
-      broken: formatPublished('ayer'),
-      day: formatPublished('2026-10-14').includes('2026'),
-      time: formatPublished('2026-10-14T18:02:00Z').includes(':'),
-    }).toEqual({ none: '', broken: '', day: true, time: true });
-  });
-});
-
-describe('toFilters', () => {
-  it('should turn "none" into items without category', () => {
+describe('toCategory', () => {
+  it('should carry the level, the view and the order', () => {
     expect(
-      toFilters({ query: 'x', read: false, starred: true, source: 'reddit', category: 'none' }),
-    ).toEqual({ query: 'x', read: false, starred: true, source: 'reddit', categoryId: null });
+      toCategory({
+        id: 'c2',
+        name: 'Postres',
+        parentId: 'c1',
+        view: 'photos',
+        order: 3,
+        createdAt: 1,
+        updatedAt: 2,
+      }),
+    ).toEqual({ id: 'c2', name: 'Postres', parentId: 'c1', view: 'photos', order: 3 });
   });
 });

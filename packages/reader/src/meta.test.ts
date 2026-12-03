@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText, extractMeta, toIsoDate } from './meta';
+import { cleanDescription, cleanText, extractMeta, MAX_DESCRIPTION, toIsoDate } from './meta';
 
 describe('cleanText', () => {
   it('should collapse whitespace and cap the length', () => {
@@ -44,5 +44,47 @@ describe('extractMeta image', () => {
       'text/html',
     );
     expect(extractMeta(doc, 'https://blog.example.com/a').imageUrl).toBeNull();
+  });
+});
+
+describe('cleanDescription', () => {
+  it('should keep the lines and paragraphs of a recipe caption', () => {
+    const caption =
+      'Tarta de queso\n\nIngredientes:\n- 4 huevos\n- 300 g de queso\n\n\n\nHorno 25 min.';
+    expect(cleanDescription(caption)).toBe(
+      'Tarta de queso\n\nIngredientes:\n- 4 huevos\n- 300 g de queso\n\nHorno 25 min.',
+    );
+  });
+
+  it('should cap the text at the description limit, ellipsis included', () => {
+    const out = cleanDescription(`${'a'.repeat(MAX_DESCRIPTION)}b`) ?? '';
+    expect(out).toHaveLength(MAX_DESCRIPTION);
+    expect(out.endsWith('…')).toBe(true);
+  });
+
+  it('should keep a caption of 1,500 characters whole', () => {
+    expect(cleanDescription('word '.repeat(300).trim())).toHaveLength(1499);
+  });
+
+  it.each([null, undefined, '', ' \n \n '])('should return null for %j', (value) => {
+    expect(cleanDescription(value)).toBeNull();
+  });
+
+  it('should keep markup as plain text instead of reading it', () => {
+    expect(cleanDescription('<b>bold</b>\n<script>x()</script>')).toBe(
+      '<b>bold</b>\n<script>x()</script>',
+    );
+  });
+});
+
+describe('extractMeta description', () => {
+  it('should keep the line breaks of an Open Graph description', () => {
+    const doc = new DOMParser().parseFromString(
+      '<meta property="og:description" content="Receta&#10;&#10;- 2 huevos&#10;- leche">',
+      'text/html',
+    );
+    expect(extractMeta(doc, 'https://blog.example.com/a').description).toBe(
+      'Receta\n\n- 2 huevos\n- leche',
+    );
   });
 });

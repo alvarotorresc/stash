@@ -210,20 +210,10 @@ describe('createRealService', () => {
 
       expect({
         saved: { title: saved.title, queued: saved.queued, origin: saved.origin },
-        detail: { title: detail?.title, kind: detail?.content.kind },
-        found: (
-          await service.search({
-            query: 'lentejas',
-            read: 'all',
-            starred: 'all',
-            source: 'all',
-            category: 'all',
-          })
-        ).map((result) => ({ id: result.item.id, snippet: !!result.snippet })),
+        detail: { title: detail?.title, label: detail?.typeLabel, summary: detail?.summary },
       }).toEqual({
         saved: { title: URL_A, queued: false, origin: 'blog.example.com' },
-        detail: { title: 'La despensa', kind: 'article' },
-        found: [{ id: saved.id, snippet: true }],
+        detail: { title: 'La despensa', label: 'Artículo', summary: 'Garbanzos y lentejas.' },
       });
     });
 
@@ -248,23 +238,93 @@ describe('createRealService', () => {
       expect(await service.getItem('missing')).toBeNull();
     });
 
-    it('should classify, star and undo a read mark to the one before', async () => {
+    it('should place, star and undo a read mark to the one before', async () => {
       const { service } = await signedUp();
       const saved = await service.save(URL_A);
       const category = await service.createCategory('Casa');
 
-      await service.classify(saved.id, { categoryId: category.id, starred: true });
+      await service.place(saved.id, category.id);
+      await service.setStarred(saved.id, true);
       await service.setRead(saved.id, true);
       const undo = await service.setRead(saved.id, false);
       await undo();
       const item = await itemByUrl(service, URL_A);
 
+      expect({ category: item.categoryId, starred: item.starred, read: item.read }).toEqual({
+        category: category.id,
+        starred: true,
+        read: true,
+      });
+    });
+
+    it('should place in a subcategory and send an item back to the inbox with null', async () => {
+      const { service } = await signedUp();
+      const saved = await service.save(URL_A);
+      const recetas = await service.createCategory('Recetas');
+      const postres = await service.createCategory('Postres', recetas.id);
+
+      await service.place(saved.id, postres.id);
+      const placed = (await itemByUrl(service, URL_A)).categoryId;
+      await service.place(saved.id, null);
+
+      expect({ placed, back: (await itemByUrl(service, URL_A)).categoryId }).toEqual({
+        placed: postres.id,
+        back: null,
+      });
+    });
+
+    it('should refuse to place in a category that does not exist', async () => {
+      const { service } = await signedUp();
+      const saved = await service.save(URL_A);
+
+      expect(await failure(service.place(saved.id, 'missing'))).toBe('ChangeError:failed');
+      expect((await itemByUrl(service, URL_A)).categoryId).toBeNull();
+    });
+
+    it('should set a custom title, go back to the extracted one with null, and keep the note', async () => {
+      const { backend, service, stash } = await signedUp();
+      backend.pages.set(URL_A, webPage(URL_A, 'La despensa', ['Garbanzos.']));
+      const saved = await service.save(URL_A);
+      await stash.idle();
+
+      await service.setTitle(saved.id, '  Mi despensa  ');
+      await service.setNote(saved.id, 'Con ajo\nY cebolla');
+      const edited = await service.getItem(saved.id);
+      await service.setTitle(saved.id, null);
+      const cleared = await service.getItem(saved.id);
+
       expect({
-        category: item.categoryId,
-        starred: item.starred,
-        read: item.read,
-        counts: (await service.listCategories()).map((entry) => entry.count),
-      }).toEqual({ category: category.id, starred: true, read: true, counts: [1] });
+        edited: [edited?.title, edited?.customTitle, edited?.note],
+        cleared: [cleared?.title, cleared?.customTitle, cleared?.note],
+      }).toEqual({
+        edited: ['Mi despensa', 'Mi despensa', 'Con ajo\nY cebolla'],
+        cleared: ['La despensa', null, 'Con ajo\nY cebolla'],
+      });
+    });
+
+    it('should send nothing readable to the server when it places, stars and edits', async () => {
+      const { backend, service } = await signedUp();
+      const saved = await service.save(URL_A);
+      const category = await service.createCategory('Recetas secretas');
+      const sub = await service.createCategory('Postres secretos', category.id);
+
+      await service.place(saved.id, sub.id);
+      await service.setStarred(saved.id, true);
+      await service.setTitle(saved.id, 'Título muy privado');
+      await service.setNote(saved.id, 'Nota muy privada');
+      await service.setCategoryView(category.id, 'photos');
+
+      const sent = JSON.stringify(backend.records.pushes);
+      expect(backend.records.pushes.length).toBeGreaterThan(0);
+      for (const secret of [
+        'Recetas secretas',
+        'Postres secretos',
+        'Título muy privado',
+        'Nota muy privada',
+        'despensa',
+      ]) {
+        expect(sent).not.toContain(secret);
+      }
     });
 
     it('should delete an item and bring it back with undo', async () => {
@@ -286,9 +346,10 @@ describe('createRealService', () => {
       const saved = await service.save(URL_A);
       backend.online = false;
 
-      expect(await failure(service.classify(saved.id, { starred: true }))).toBe(
-        'ChangeError:offline',
-      );
+      expect(await failure(service.setStarred(saved.id, true))).toBe('ChangeError:offline');
+      expect(await failure(service.place(saved.id, null))).toBe('ChangeError:offline');
+      expect(await failure(service.setTitle(saved.id, 'x'))).toBe('ChangeError:offline');
+      expect(await failure(service.setNote(saved.id, 'x'))).toBe('ChangeError:offline');
       expect(await failure(service.setRead(saved.id, true))).toBe('ChangeError:offline');
       expect(await failure(service.deleteItem(saved.id))).toBe('ChangeError:offline');
     });
@@ -299,7 +360,7 @@ describe('createRealService', () => {
       await stash.idle();
 
       backend.records.nextError = { status: 429, code: 'RATE_LIMITED' };
-      const busy = await failure(service.classify(saved.id, { starred: true }));
+      const busy = await failure(service.setStarred(saved.id, true));
       backend.records.nextError = { status: 413, code: 'QUOTA_EXCEEDED' };
       const quota = await failure(service.save(URL_B));
 
@@ -307,24 +368,6 @@ describe('createRealService', () => {
         busy: 'ChangeError:rate-limited',
         quota: 'ChangeError:failed',
       });
-    });
-
-    it('should find items without category with the "none" filter', async () => {
-      const { service } = await signedUp();
-      const first = await service.save(URL_A);
-      await service.save(URL_B);
-      const category = await service.createCategory('Casa');
-      await service.classify(first.id, { categoryId: category.id });
-
-      const results = await service.search({
-        query: '',
-        read: 'all',
-        starred: 'all',
-        source: 'all',
-        category: 'none',
-      });
-
-      expect(results.map((result) => result.item.url)).toEqual([URL_B]);
     });
 
     it('should show decrypted thumbnails as blob URLs, made once per image', async () => {
@@ -409,7 +452,7 @@ describe('createRealService', () => {
     });
   });
 
-  describe('categories and tags', () => {
+  describe('categories', () => {
     it('should create, reuse, rename, reorder and delete categories', async () => {
       const { service } = await signedUp();
       const casa = await service.createCategory('Casa');
@@ -427,6 +470,119 @@ describe('createRealService', () => {
         left: (await service.listCategories()).map((entry) => entry.name),
       }).toEqual({ reused: true, ordered: ['Trabajo', 'Hogar'], left: ['Hogar'] });
     });
+
+    it('should create a subcategory with its parent and a default list view', async () => {
+      const { service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+
+      const postres = await service.createCategory('Postres', recetas.id);
+
+      expect({ parent: postres.parentId, view: postres.view, root: recetas.parentId }).toEqual({
+        parent: recetas.id,
+        view: 'list',
+        root: null,
+      });
+    });
+
+    it('should allow the same name under different categories but reuse it in the same one', async () => {
+      const { service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+      const dev = await service.createCategory('Desarrollo');
+
+      const first = await service.createCategory('Otros', recetas.id);
+      const same = await service.createCategory(' otros ', recetas.id);
+      const other = await service.createCategory('Otros', dev.id);
+      const root = await service.createCategory('Otros');
+
+      expect({
+        reused: same.id === first.id,
+        distinct: new Set([first.id, other.id, root.id]).size,
+      }).toEqual({ reused: true, distinct: 3 });
+    });
+
+    it('should accept only one level of subcategories', async () => {
+      const { service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+      const postres = await service.createCategory('Postres', recetas.id);
+
+      expect(await failure(service.createCategory('Tartas', postres.id))).toBe(
+        'ChangeError:failed',
+      );
+      expect(await failure(service.createCategory('Huérfana', 'missing'))).toBe(
+        'ChangeError:failed',
+      );
+      expect((await service.listCategories()).map((entry) => entry.name)).toEqual([
+        'Recetas',
+        'Postres',
+      ]);
+    });
+
+    it('should reorder inside one level and refuse a mix of levels', async () => {
+      const { service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+      const dev = await service.createCategory('Desarrollo');
+      const postres = await service.createCategory('Postres', recetas.id);
+      const pasta = await service.createCategory('Pasta', recetas.id);
+
+      await service.reorderCategories([pasta.id, postres.id]);
+      const names = (await service.listCategories()).map((entry) => entry.name);
+
+      expect(names.filter((name) => ['Pasta', 'Postres'].includes(name))).toEqual([
+        'Pasta',
+        'Postres',
+      ]);
+      expect(await failure(service.reorderCategories([recetas.id, postres.id]))).toBe(
+        'ChangeError:failed',
+      );
+      expect(await failure(service.reorderCategories([dev.id]))).toBe('ChangeError:failed');
+    });
+
+    it('should send the items to the inbox and delete the subcategories with their category', async () => {
+      const { service } = await signedUp();
+      const first = await service.save(URL_A);
+      const second = await service.save(URL_B);
+      const recetas = await service.createCategory('Recetas');
+      const postres = await service.createCategory('Postres', recetas.id);
+      await service.place(first.id, recetas.id);
+      await service.place(second.id, postres.id);
+
+      await service.deleteCategory(recetas.id);
+
+      expect({
+        categories: await service.listCategories(),
+        items: (await service.listItems()).map((item) => [item.id, item.categoryId]).sort(),
+      }).toEqual({
+        categories: [],
+        items: [
+          [first.id, null],
+          [second.id, null],
+        ].sort(),
+      });
+    });
+
+    it('should delete only a subcategory and leave its category and the items there', async () => {
+      const { service } = await signedUp();
+      const saved = await service.save(URL_A);
+      const recetas = await service.createCategory('Recetas');
+      const postres = await service.createCategory('Postres', recetas.id);
+      await service.place(saved.id, postres.id);
+
+      await service.deleteCategory(postres.id);
+
+      expect({
+        left: (await service.listCategories()).map((entry) => entry.name),
+        item: (await itemByUrl(service, URL_A)).categoryId,
+      }).toEqual({ left: ['Recetas'], item: null });
+    });
+
+    it('should change how a category is shown', async () => {
+      const { service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+
+      await service.setCategoryView(recetas.id, 'photos');
+
+      expect((await service.listCategories())[0]?.view).toBe('photos');
+    });
   });
 
   describe('export and connection', () => {
@@ -436,8 +592,9 @@ describe('createRealService', () => {
       const saved = await service.save(URL_A);
       await stash.idle();
       const category = await service.createCategory('Casa');
-      await service.classify(saved.id, { categoryId: category.id, starred: true });
-      await stash.change((sync) => sync.editItem(saved.id, { note: 'con ajo' }));
+      await service.place(saved.id, category.id);
+      await service.setStarred(saved.id, true);
+      await service.setNote(saved.id, 'con ajo');
 
       const data = JSON.parse(await (await service.exportAll()).text()) as {
         items: {

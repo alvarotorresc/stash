@@ -1,4 +1,4 @@
-import type { ImageData, PasswordStrength, SanitizedHtml, Tone } from '@stash/ui';
+import type { PasswordStrength, Tone } from '@stash/ui';
 
 /**
  * Everything the screens need from Stash. Screens only talk to this interface:
@@ -8,25 +8,42 @@ import type { ImageData, PasswordStrength, SanitizedHtml, Tone } from '@stash/ui
 
 export type Source = 'web' | 'x' | 'reddit' | 'instagram' | 'tiktok';
 export type ItemType = 'reel' | 'video' | 'post' | 'article';
+/** How a category shows its items. */
+export type CategoryViewMode = 'list' | 'photos';
 
+/** A category, or a subcategory when `parentId` is set. There is a single level. */
 export interface Category {
   id: string;
   name: string;
-  /** Saved items in this category. */
-  count: number;
+  /** The category it hangs from; null for a top-level one. */
+  parentId: string | null;
+  view: CategoryViewMode;
+  /** Position among its siblings: lower comes first. */
+  order: number;
 }
 
+/** What the card shows: ready, saved offline and waiting to upload, or a link that gave nothing. */
+export type ItemStatus = 'ready' | 'queued' | 'unreadable';
+
+/** What a card needs. Cheap: it is built for every saved item. */
 export interface Item {
   id: string;
   url: string;
-  /** Provisional title (the URL) until the page can be read. */
+  /** What to show: the user's title, the page's, or the URL until the page is read. */
   title: string;
+  /** The title the user typed; null shows the extracted one again. */
+  customTitle: string | null;
   source: Source;
   /** Domain, subreddit or account, for example "r/askspain". */
   origin: string;
   type: ItemType;
+  /** Type in Spanish: Reel, Vídeo, Post or Artículo. */
+  typeLabel: string;
+  /** One or two lines of what the link says, as plain text; empty when it says nothing. */
+  description: string;
   /** Marked as important. */
   starred: boolean;
+  /** A category or a subcategory; null means it is in the inbox. */
   categoryId: string | null;
   /** The user's own text. */
   note: string;
@@ -37,50 +54,21 @@ export interface Item {
   readAt: number | null;
   /** Saved offline, waiting to upload and to be read. */
   queued: boolean;
+  status: ItemStatus;
   thumbnail: { src?: string; tone: Tone };
 }
 
-export type ItemContent =
-  | { kind: 'article'; meta: string; image?: ImageData; html: SanitizedHtml }
-  | {
-      kind: 'tweet';
-      author: { name: string; handle: string };
-      html: SanitizedHtml;
-      images: ImageData[];
-      date: string;
-    }
-  | { kind: 'reddit'; meta: string; html: SanitizedHtml }
-  /** Instagram and TikTok always, and any source that blocked reading. */
-  | { kind: 'preview'; description?: string; image?: ImageData; blocked: boolean }
-  /** Queued: nothing downloaded yet. */
-  | { kind: 'none' };
+/** What the detail screen needs on top of the card. */
+export interface ItemDetail extends Item {
+  /**
+   * The text the link brings (the caption of a reel, the text of a post or an article), plain
+   * text with its line breaks and at most 5000 characters. Show it as text, never as HTML.
+   */
+  summary: string;
+}
 
 /** What saving a link ends in: `alreadySaved` when it was already in Stash and nothing was created. */
 export type SavedItem = Item & { alreadySaved: boolean };
-
-export interface ItemDetail extends Item {
-  content: ItemContent;
-}
-
-export interface Classification {
-  starred?: boolean;
-  categoryId?: string | null;
-}
-
-export interface SearchFilters {
-  query: string;
-  read: boolean | 'all';
-  starred: boolean | 'all';
-  source: Source | 'all';
-  /** A category id, "none" for items without one, or "all". */
-  category: string;
-}
-
-export interface SearchResult {
-  item: Item;
-  /** Text around the match when it is in the body and not in the title. */
-  snippet?: string;
-}
 
 export interface Session {
   email: string;
@@ -155,20 +143,36 @@ export interface StashService {
    * nothing: the existing item comes back with `alreadySaved: true`.
    */
   save(url: string): Promise<SavedItem>;
-  classify(id: string, change: Classification): Promise<void>;
+  /**
+   * Puts the item in a category or a subcategory, which takes it out of the inbox. `null` sends
+   * it back to the inbox. An unknown category fails with `ChangeError('failed')`.
+   */
+  place(itemId: string, categoryId: string | null): Promise<void>;
   /** Marks read or unread. Returns the undo, which restores the previous mark. */
-  setRead(id: string, read: boolean): Promise<Undo>;
+  setRead(itemId: string, read: boolean): Promise<Undo>;
+  setStarred(itemId: string, starred: boolean): Promise<void>;
+  /** Sets the title; `null` (or empty text) goes back to the extracted one. */
+  setTitle(itemId: string, title: string | null): Promise<void>;
+  setNote(itemId: string, note: string): Promise<void>;
   /** Deletes the item. Returns the undo, which brings it back. */
-  deleteItem(id: string): Promise<Undo>;
-  search(filters: SearchFilters): Promise<SearchResult[]>;
+  deleteItem(itemId: string): Promise<Undo>;
 
-  // Categories, in order of importance.
+  // Categories: every level in one list, in order. Build the tree with `categoryTree`.
   listCategories(): Promise<Category[]>;
-  createCategory(name: string): Promise<Category>;
+  /**
+   * Creates a category, or a subcategory under `parentId` (which must be a top-level category).
+   * One with the same name at the same level already exists: that one comes back.
+   */
+  createCategory(name: string, parentId?: string | null): Promise<Category>;
   renameCategory(id: string, name: string): Promise<void>;
-  /** Its items lose the category; nothing is deleted. */
-  deleteCategory(id: string): Promise<void>;
+  /** The new order of one level: every id of its siblings, once, most important first. */
   reorderCategories(ids: string[]): Promise<void>;
+  /**
+   * Deletes the category and its subcategories. Their items go back to the inbox; none is
+   * deleted.
+   */
+  deleteCategory(id: string): Promise<void>;
+  setCategoryView(id: string, view: CategoryViewMode): Promise<void>;
 
   /** Everything the account holds, as a file. */
   exportAll(): Promise<Blob>;

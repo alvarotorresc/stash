@@ -1,34 +1,21 @@
 <script lang="ts">
   import {
-    AppHeader,
-    ArticleContent,
     BottomBar,
     Button,
     CategoryList,
     CategoryPicker,
-    Checkbox,
     EmptyState,
-    GroupHeader,
     InlineNotice,
-    ItemList,
-    ItemRow,
     LoadingRows,
     PasswordField,
     PasswordMeter,
-    PreviewContent,
-    ReadingView,
     RecoveryCodeScreen,
-    RedditContent,
     SaveSheet,
-    ScreenTitle,
     SubpageBar,
     TextField,
-    TweetContent,
     UndoToast,
-    UnsortedStrip,
     type ListEntry,
     type PasswordStrength,
-    type SanitizedHtml,
     type Tab,
     type UndoToastData,
   } from '../src/index';
@@ -49,10 +36,8 @@
     else document.documentElement.setAttribute('data-theme', theme);
   });
 
-  const html = (value: string) => value as SanitizedHtml;
   const noop = () => {};
 
-  let online = $state(true);
   let tab = $state<Tab>('pending');
 
   // Classification state, as the app would keep it.
@@ -118,70 +103,6 @@
 
 <main>
   <System />
-
-  <section aria-labelledby="s-home">
-    <h2 class="sec" id="s-home">Inicio</h2>
-    <div class="toggle">
-      <Checkbox label="Sin conexión" bind:checked={() => !online, (v) => (online = !v)} />
-    </div>
-    <div class="frame">
-      <AppHeader onsettings={noop} />
-      <ScreenTitle title="Pendientes" subtitle={online ? '6 por leer' : '7 por leer'} />
-      {#if !online}
-        <div class="pad">
-          <InlineNotice icon="cloud_off" title="Sin conexión">
-            Puedes leer lo ya descargado. Para clasificar o marcar hace falta red.
-          </InlineNotice>
-        </div>
-      {/if}
-      <UnsortedStrip count={online ? 1 : 2} {online} onclassify={() => (sheet = 'classify')}>
-        {#if !online}
-          <ItemRow
-            title="reddit.com/r/Madrid/comments/1h2k…"
-            origin="Reddit"
-            queued
-            thumbnail={{ tone: 3 }}
-            onopen={noop}
-          />
-        {/if}
-        <ItemRow
-          title="Vía Verde del Aceite: tramo de Jaén a Alcaudete en bici"
-          origin="Web, rutasenbici.net"
-          thumbnail={{ tone: 4 }}
-          onopen={noop}
-        />
-      </UnsortedStrip>
-      <GroupHeader name="Importantes" count={2} />
-      <ItemList label="Importantes">
-        <ItemRow
-          title="Cómo organizar la despensa para no tirar comida"
-          origin="Web, lacocinaordenada.es"
-          category="Casa"
-          thumbnail={{ tone: 2 }}
-          onopen={noop}
-        />
-        <ItemRow
-          title="¿Compensa el abono transporte anual si teletrabajo dos días?"
-          origin="Reddit, r/askspain"
-          category="Madrid"
-          thumbnail={{ tone: 3 }}
-          onopen={noop}
-        />
-      </ItemList>
-      <GroupHeader name="Resto" count={1} />
-      <ItemList label="Resto">
-        <ItemRow
-          title="Los atajos de VS Code que más uso al revisar código"
-          origin="X, @martagil_dev"
-          category="Trabajo"
-          thumbnail={{ tone: 1 }}
-          onopen={noop}
-        />
-      </ItemList>
-      <div class="spacer"></div>
-      <BottomBar active={tab} onnavigate={(next) => (tab = next)} />
-    </div>
-  </section>
 
   <section aria-labelledby="s-states">
     <h2 class="sec" id="s-states">Estados</h2>
@@ -270,122 +191,6 @@
       ondelete={(id) => (entries = entries.filter((entry) => entry.id !== id))}
       deleteMessage={(item) => `Sus ${item.count} guardados pasan a la bandeja. No se pierde nada.`}
     />
-  </section>
-
-  <section aria-labelledby="s-read">
-    <h2 class="sec" id="s-read">Lectura</h2>
-    <div class="frame read">
-      <ReadingView
-        link={{ label: 'Abrir original', href: 'https://example.com/' }}
-        category="Casa"
-        starred
-        onback={noop}
-        onclassify={() => (sheet = 'classify')}
-        ondiscard={() => showToast('Descartado')}
-        onmarkread={() => showToast('Marcado como leído')}
-      >
-        <ArticleContent
-          source="lacocinaordenada.es · 6 min"
-          title="Cómo organizar la despensa para no tirar comida"
-          html={html(
-            '<p>Lo primero es sacar todo y mirar fechas. Lo que caduca antes va delante y a la altura de los ojos; lo que dura meses, arriba o al fondo.</p><p>Después, agrupa por uso y no por tipo: lo del desayuno junto, lo de cenar rápido junto.</p>',
-          )}
-        />
-      </ReadingView>
-    </div>
-    <div class="frame read">
-      <ReadingView
-        barTitle="X"
-        link={{ label: 'Abrir en X', href: 'https://x.com/' }}
-        category="Trabajo"
-        read
-        onmarkunread={noop}
-        onback={noop}
-        onclassify={noop}
-        ondiscard={noop}
-        onmarkread={noop}
-      >
-        <TweetContent
-          author={{ name: 'Marta Gil', handle: '@martagil_dev' }}
-          html={html(
-            'Los atajos de VS Code que más uso al revisar código: Alt+clic para varios cursores, Ctrl+P para saltar a un archivo y F8 para ir al siguiente error.',
-          )}
-          date="14 oct. 2026, 18:02"
-        />
-      </ReadingView>
-    </div>
-    <div class="frame read">
-      <ReadingView
-        barTitle="Reddit"
-        link={{ label: 'Abrir en Reddit', href: 'https://reddit.com/' }}
-        onback={noop}
-        onclassify={noop}
-        ondiscard={noop}
-        onmarkread={noop}
-      >
-        <RedditContent
-          source="r/askspain · u/carmen_rv"
-          title="¿Compensa el abono transporte anual si teletrabajo dos días?"
-          html={html(
-            '<p>Voy a la oficina tres días por semana y en agosto casi nada.</p><p>¿Alguien ha hecho la cuenta?</p>',
-          )}
-        />
-      </ReadingView>
-    </div>
-    <div class="frame read">
-      <ReadingView
-        barTitle="Instagram"
-        category="Recetas"
-        onback={noop}
-        onclassify={noop}
-        ondiscard={noop}
-        onmarkread={noop}
-      >
-        <PreviewContent
-          title="@verduradetemporada en Instagram"
-          description="Crema de calabaza asada con comino y yogur. Receta para cuatro…"
-          open={{ label: 'Abrir en Instagram', href: 'https://instagram.com/' }}
-          note="De Instagram, Stash guarda la vista previa y el enlace."
-        />
-      </ReadingView>
-    </div>
-    <div class="frame read">
-      <ReadingView
-        barTitle="X"
-        link={{ label: 'Abrir en X', href: 'https://x.com/' }}
-        category="Trabajo"
-        onback={noop}
-        onclassify={noop}
-        ondiscard={noop}
-        onmarkread={noop}
-      >
-        <PreviewContent
-          title="Marta Gil en X"
-          description="«Hilo con las extensiones que tengo instaladas y por qué quité la mitad…»"
-          open={{ label: 'Abrir en X', href: 'https://x.com/' }}
-          blocked={{
-            title: 'X no ha dejado leer este post',
-            text: 'Tienes la vista previa y el enlace. Lo guardado no se pierde.',
-          }}
-        />
-      </ReadingView>
-    </div>
-    <div class="frame read">
-      <ReadingView
-        link={{ label: 'Abrir original', href: 'https://example.com/' }}
-        online={false}
-        onback={noop}
-        onclassify={noop}
-        ondiscard={noop}
-        onmarkread={noop}
-      >
-        <ArticleContent
-          source="lacocinaordenada.es · 6 min"
-          title="Cómo organizar la despensa para no tirar comida"
-          html={html('<p>Una vez al mes, revisa lo de atrás.</p>')}
-        />
-      </ReadingView>
-    </div>
   </section>
 
   <section aria-labelledby="s-account">
@@ -496,10 +301,8 @@
     border-top: 1px solid var(--line);
     font-size: 20px;
   }
-  .toggle,
   .row,
-  .stack,
-  .pad {
+  .stack {
     padding: 0 16px;
   }
   .row {
@@ -514,9 +317,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-  }
-  .pad {
-    padding-bottom: 10px;
   }
   .surface {
     margin: 0 12px;
@@ -538,9 +338,6 @@
     border: 1px solid var(--line);
     border-radius: 18px;
     background: var(--bg);
-  }
-  .frame.read {
-    height: 640px;
   }
   .spacer {
     flex: 1;

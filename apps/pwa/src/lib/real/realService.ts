@@ -2,14 +2,8 @@ import { createThumbnailUrls, type Stash } from '@stash/client';
 import { AccountApiError, CryptoError, checkPassword } from '@stash/core';
 import { SyncError, type ItemView } from '@stash/core/sync';
 import type { PasswordStrength } from '@stash/ui';
-import {
-  AccountError,
-  ChangeError,
-  type Category,
-  type SearchResult,
-  type StashService,
-} from '../service';
-import { toCategory, toDetail, toFilters, toItem } from './mapping';
+import { AccountError, ChangeError, type Category, type StashService } from '../service';
+import { toCategory, toDetail, toItem } from './mapping';
 
 /** Which screen asked: the same server answer means a different thing on each. */
 type AccountAction = 'enter' | 'recover' | 'confirm';
@@ -177,8 +171,13 @@ export function createRealService(stash: Stash): StashService {
       }
     },
 
-    async classify(id, { categoryId, starred }) {
-      await change(() => sync.classify(id, { categoryId, starred }));
+    async place(id, categoryId) {
+      await ready();
+      // The sync client would send an unknown category to the inbox without saying so.
+      if (categoryId !== null && !sync.listCategories().some((entry) => entry.id === categoryId)) {
+        throw new ChangeError('failed');
+      }
+      await change(() => sync.classify(id, { categoryId }));
     },
 
     async setRead(id, read) {
@@ -186,18 +185,21 @@ export function createRealService(stash: Stash): StashService {
       return () => change(undo);
     },
 
+    async setStarred(id, starred) {
+      await change(() => sync.classify(id, { starred }));
+    },
+
+    async setTitle(id, title) {
+      await change(() => sync.editItem(id, { title }));
+    },
+
+    async setNote(id, note) {
+      await change(() => sync.editItem(id, { note }));
+    },
+
     async deleteItem(id) {
       const undo = await change(() => sync.deleteItem(id));
       return () => change(undo);
-    },
-
-    async search(filters) {
-      await ready();
-      return sync
-        .search(toFilters(filters))
-        .map(({ item: view, snippet }): SearchResult =>
-          snippet === undefined ? { item: item(view) } : { item: item(view), snippet },
-        );
     },
 
     async listCategories() {
@@ -205,23 +207,30 @@ export function createRealService(stash: Stash): StashService {
       return sync.listCategories().map(toCategory);
     },
 
-    async createCategory(name): Promise<Category> {
-      const existing = sync.listCategories().find((entry) => fold(entry.name) === fold(name));
+    async createCategory(name, parentId = null): Promise<Category> {
+      await ready();
+      // Only among its siblings: the same name may exist under another category.
+      const existing = sync
+        .listCategories()
+        .find((entry) => entry.parentId === parentId && fold(entry.name) === fold(name));
       if (existing) return toCategory(existing);
-      const created = await change(() => sync.createCategory(name));
-      return { id: created.id, name: created.name, count: 0 };
+      return toCategory(await change(() => sync.createCategory(name, { parentId })));
     },
 
     async renameCategory(id, name) {
       await change(() => sync.renameCategory(id, name));
     },
 
+    async reorderCategories(ids) {
+      await change(() => sync.reorderCategories(ids));
+    },
+
     async deleteCategory(id) {
       await change(() => sync.deleteCategory(id));
     },
 
-    async reorderCategories(ids) {
-      await change(() => sync.reorderCategories(ids));
+    async setCategoryView(id, view) {
+      await change(() => sync.setCategoryView(id, view));
     },
 
     async exportAll() {

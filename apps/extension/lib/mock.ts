@@ -1,4 +1,3 @@
-import type { SanitizedHtml } from '@stash/ui';
 import {
   AccountError,
   type ItemDetail,
@@ -117,11 +116,7 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
         queued: false,
         thumbnail: item.thumbnail,
         url: item.url,
-        content: {
-          kind: 'article',
-          meta: `${item.domain} · 1 min`,
-          html: '<p>Texto de ejemplo del artículo.</p>' as SanitizedHtml,
-        },
+        summary: 'Texto de ejemplo del artículo.',
       };
     },
     async listCategories() {

@@ -1,87 +1,78 @@
 <script lang="ts">
-  import { Button, CategoryList, InlineNotice, ScreenTitle, TextField } from '@stash/ui';
+  import { Button, EmptyState, ScreenTitle, Shelf } from '@stash/ui';
+  import LoadGate from '../components/LoadGate.svelte';
   import { useApp } from '../lib/app.svelte';
-  import { attempt } from '../lib/attempt';
   import { savedCount } from '../lib/format';
+  import { categoryTree } from '../lib/views';
   import TabLayout from './TabLayout.svelte';
 
   const app = useApp();
-  let name = $state('');
-  let failed = $state<string | null>(null);
+  const tree = $derived(categoryTree(app.categories, app.items));
+  const total = $derived(tree.reduce((sum, node) => sum + node.count, 0));
+  const unseen = $derived(tree.reduce((sum, node) => sum + node.unseen, 0));
 
-  const run = async (change: () => Promise<unknown>) => (failed = await attempt(change));
-
-  async function add(event: SubmitEvent) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    await run(() => app.service.createCategory(trimmed));
-    if (!failed) name = '';
+  /** Thumbnails for the cover of a category, from what is in it or in its subcategories. */
+  function covers(id: string, subIds: string[]) {
+    const ids = new Set([id, ...subIds]);
+    return app.items
+      .filter((item) => item.categoryId !== null && ids.has(item.categoryId) && item.thumbnail.src)
+      .slice(0, 4)
+      .map((item) => item.thumbnail.src as string);
   }
-
-  const deleteMessage = (entry: { count: number }) =>
-    entry.count === 0
-      ? 'No tiene guardados. No se pierde nada.'
-      : `Sus ${savedCount(entry.count)} pasan a Sin clasificar. No se pierde nada.`;
 </script>
 
 <TabLayout active="categories">
-  <div class="title"><ScreenTitle title="Categorías" /></div>
-  <div class="body">
-    {#if !app.online}
-      <InlineNotice icon="cloud_off" title="Sin conexión">
-        Para crear, ordenar o cambiar categorías hace falta red.
-      </InlineNotice>
-    {/if}
-    <form class="add" onsubmit={add}>
-      <TextField label="Nueva categoría" bind:value={name} enterkeyhint="done" />
-      <Button type="submit" unavailable={!app.online}>Añadir</Button>
-    </form>
-    {#if failed}<p class="error" role="alert">{failed}</p>{/if}
-    {#if app.categories.length > 0}
-      <p class="cap">Arrastra para ordenar. Las de arriba salen antes en Pendientes.</p>
-    {:else}
-      <p class="cap">Aún no tienes categorías. Crea una aquí o al clasificar un guardado.</p>
-    {/if}
+  <ScreenTitle
+    title="Categorías"
+    subtitle={`${savedCount(total)} en ${tree.length} ${tree.length === 1 ? 'categoría' : 'categorías'} · ${unseen} sin ver`}
+  />
+  <div class="edit">
+    <Button onclick={() => app.router.go({ name: 'manage' })}>Editar</Button>
   </div>
-  {#if app.categories.length > 0}
-    <CategoryList
-      label="Categorías"
-      items={app.categories}
-      onreorder={(ids) => run(() => app.service.reorderCategories(ids))}
-      onrename={(id, next) => run(() => app.service.renameCategory(id, next))}
-      ondelete={(id) => run(() => app.service.deleteCategory(id))}
-      {deleteMessage}
-    />
-  {/if}
+  <LoadGate>
+    {#if tree.length === 0}
+      <EmptyState
+        title="Aún no hay categorías"
+        text="Crea la primera al colocar un guardado, o desde Editar."
+      />
+    {:else}
+      <div class="shelves">
+        {#each tree as node (node.category.id)}
+          <Shelf
+            name={node.category.name}
+            count={node.count}
+            unseen={node.unseen}
+            covers={covers(
+              node.category.id,
+              node.subcategories.map((sub) => sub.category.id),
+            )}
+            subcategories={node.subcategories.map((sub) => ({
+              id: sub.category.id,
+              name: sub.category.name,
+              count: sub.count,
+              unseen: sub.unseen,
+            }))}
+            onopen={() => app.router.go({ name: 'category', id: node.category.id })}
+            onopensub={(subId) => app.router.go({ name: 'category', id: node.category.id, subId })}
+            onopenunseen={(subId) =>
+              app.router.go({ name: 'category', id: node.category.id, subId, unseen: true })}
+          />
+        {/each}
+      </div>
+    {/if}
+  </LoadGate>
 </TabLayout>
 
 <style>
-  /* No app header on this tab: the title keeps clear of the status bar. */
-  .title {
-    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  .edit {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 12px 8px;
   }
-  .body {
+  .shelves {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 0 20px 12px;
-  }
-  .add {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-  }
-  .add > :global(:first-child) {
-    flex: 1;
-  }
-  .cap,
-  .error {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--fs-help);
-  }
-  .error {
-    color: var(--danger);
+    gap: 16px;
+    padding: 0 12px;
   }
 </style>

@@ -2,12 +2,17 @@ import { getContext, setContext } from 'svelte';
 import type { UndoToastData } from '@stash/ui';
 import { changeMessage } from './attempt';
 import { feedback } from './feedback';
+import { loadRecent, saveRecent, withRecent } from './recent';
 import { Router } from './router.svelte';
 import type { Category, Item, Session, StashService, Undo } from './service';
+import { inbox } from './views';
 
-/** The save sheet: just shared, waiting offline, or classifying an existing item. */
+/** Consecutive placements closer than this raise the pitch of the feedback one note each. */
+const PLACE_STREAK_MS = 8000;
+
+/** The place sheet: just shared, waiting offline, or placing an item already saved. */
 export interface SheetState {
-  variant: 'saved' | 'queued' | 'classify';
+  variant: 'saved' | 'queued' | 'place';
   itemId: string;
   /** The shared link was already saved. */
   duplicate?: boolean;
@@ -37,8 +42,10 @@ export class AppState {
   loading = $state(true);
   loadFailed = $state(false);
 
-  /** The tab chosen on Home; kept while the app is open, not saved. */
-  homeTab = $state<'pending' | 'read'>('pending');
+  /** Items without a category: the number on the Bandeja tab. */
+  inboxCount = $derived(inbox(this.items).length);
+  /** Where the user placed something lately, newest first. Kept on this device only. */
+  recent = $state<string[]>(loadRecent());
 
   sheet = $state<SheetState | null>(null);
   toast = $state<UndoToastData | null>(null);
@@ -52,6 +59,8 @@ export class AppState {
   /** What Deshacer reverts: only the last action, like the toast. */
   #undo: UndoAction | null = null;
   #toastId = 0;
+  #placeStep = 0;
+  #lastPlaceAt = -Infinity;
 
   constructor(service: StashService, router = new Router()) {
     this.service = service;
@@ -106,7 +115,39 @@ export class AppState {
     return id ? this.categories.find((category) => category.id === id)?.name : undefined;
   }
 
-  /** Sharing already saves: the sheet only offers to classify. */
+  /** "Recetas › Postres" for a subcategory, the name for a category, undefined for none. */
+  categoryPath(id: string | null) {
+    const category = this.categories.find((entry) => entry.id === id);
+    if (!category) return undefined;
+    const parent = this.categories.find((entry) => entry.id === category.parentId);
+    return parent ? `${parent.name} › ${category.name}` : category.name;
+  }
+
+  /**
+   * Puts the item in a category (null: back to the inbox) and plays the placement feedback:
+   * a note that climbs with each quick placement, and a flourish when the inbox is left empty.
+   */
+  async place(itemId: string, categoryId: string | null): Promise<boolean> {
+    const wasInInbox = this.items.some((item) => item.id === itemId && item.categoryId === null);
+    const done = await this.change(() => this.service.place(itemId, categoryId));
+    if (!done || categoryId === null) return done;
+    this.recent = withRecent(this.recent, categoryId);
+    saveRecent(this.recent);
+    // The list refreshes on its own after a change; here the answer is needed now.
+    await this.refresh();
+    const now = performance.now();
+    this.#placeStep = now - this.#lastPlaceAt < PLACE_STREAK_MS ? this.#placeStep + 1 : 0;
+    this.#lastPlaceAt = now;
+    feedback('place', { step: this.#placeStep });
+    if (wasInInbox && inbox(this.items).length === 0) feedback('inboxEmpty');
+    return done;
+  }
+
+  setStarred(itemId: string, starred: boolean): Promise<boolean> {
+    return this.change(() => this.service.setStarred(itemId, starred));
+  }
+
+  /** Sharing already saves: the sheet only offers to place it. */
   async saveShared(url: string) {
     if (!this.session) {
       this.pendingShare = url;
@@ -154,14 +195,14 @@ export class AppState {
     this.router.closeOverlay();
   }
 
-  /** Marks it read; returns false when it could not (the failure says why). */
+  /** Marks it seen; returns false when it could not (the failure says why). */
   markRead(id: string): Promise<boolean> {
-    return this.#withUndo('Marcado como leído', () => this.service.setRead(id, true));
+    return this.#withUndo('Marcado como visto', () => this.service.setRead(id, true));
   }
 
-  /** Back to unread. */
+  /** Back to unseen. */
   markUnread(id: string): Promise<boolean> {
-    return this.#withUndo('Marcado sin leer', () => this.service.setRead(id, false));
+    return this.#withUndo('Marcado sin ver', () => this.service.setRead(id, false));
   }
 
   /** Discarding deletes the item; Deshacer brings it back. */

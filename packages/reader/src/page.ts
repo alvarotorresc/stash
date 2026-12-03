@@ -1,7 +1,7 @@
 import { Readability } from '@mozilla/readability';
 import { parseHtmlPage } from './dom';
 import { ReaderInputError } from './errors';
-import { cleanText, extractMeta, toIsoDate } from './meta';
+import { cleanDescription, cleanText, extractMeta, toIsoDate } from './meta';
 import { safely } from './result';
 import {
   buildContent,
@@ -36,7 +36,7 @@ function readArticle(
   return {
     content,
     byline: cleanText(article?.byline),
-    excerpt: cleanText(article?.excerpt, 1000),
+    excerpt: cleanDescription(article?.excerpt),
     title: cleanText(article?.title),
     publishedAt: toIsoDate(article?.publishedTime),
     issues: content.kind === 'none' ? ['no_readable_content'] : issues,
