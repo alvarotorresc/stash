@@ -23,7 +23,8 @@
     `data:image/svg+xml,${encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${color}"/></svg>`,
     )}`;
-  const colors = ['#d9a878', '#a9c28a', '#e3b0a8', '#e8cf85', '#9fc3c8', '#c79c86'];
+  // The placeholder tones (--t1 to --t4), as the light theme has them.
+  const colors = ['#d6e2d6', '#e6e2d3', '#d9dde6', '#ecdcd3', '#d6e2d6', '#d9dde6'];
   const covers = colors.map(picture);
 
   const tokens = [

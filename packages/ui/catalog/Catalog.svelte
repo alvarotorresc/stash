@@ -182,14 +182,14 @@
     grid-template-columns: repeat(3, auto);
     margin-top: 12px;
     overflow: hidden;
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--board);
     border-radius: var(--radius-control);
   }
   .theme button {
     min-height: 44px;
     padding: 0 14px;
     border: 0;
-    border-left: 1px solid var(--line-strong);
+    border-left: 1px solid var(--board);
     background: transparent;
     color: var(--ink);
     cursor: pointer;
