@@ -143,6 +143,17 @@ export class AppState {
     return done;
   }
 
+  /** Places the item and offers Deshacer, which sends it back to where it was. */
+  async placeUndoable(itemId: string, categoryId: string): Promise<boolean> {
+    const before = this.item(itemId)?.categoryId ?? null;
+    const done = await this.place(itemId, categoryId);
+    if (done) {
+      const where = this.categoryPath(categoryId) ?? 'la categoría';
+      this.#showUndo(`Colocado en ${where}`, () => this.service.place(itemId, before));
+    }
+    return done;
+  }
+
   setStarred(itemId: string, starred: boolean): Promise<boolean> {
     return this.change(() => this.service.setStarred(itemId, starred));
   }

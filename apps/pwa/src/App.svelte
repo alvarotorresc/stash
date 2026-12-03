@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { IconButton, UndoToast } from '@stash/ui';
   import { provideApp, type AppState } from './lib/app.svelte';
+  import OfflineNotice from './components/OfflineNotice.svelte';
   import { readSharedParam } from './share';
   import All from './screens/All.svelte';
   import Categories from './screens/Categories.svelte';
@@ -62,6 +63,7 @@
       <Login />
     {/if}
   {:else}
+    <OfflineNotice />
     {#if route.name === 'item'}
       {#key route.id}<ItemDetail id={route.id} />{/key}
     {:else if route.name === 'category'}

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "icons": "sh scripts/render-icons.sh",
     "preview": "vite preview",
     "typecheck": "svelte-check --fail-on-warnings && tsc -p tsconfig.sw.json",
     "test": "vitest run --coverage"

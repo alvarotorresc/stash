@@ -22,8 +22,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         lang: 'es',
-        background_color: '#eef0ea',
-        theme_color: '#eef0ea',
+        background_color: '#F1F2EE',
+        theme_color: '#F1F2EE',
         // Chrome on Android needs PNG icons at 192 and 512 to install the app,
         // and the share sheet only lists installed apps.
         icons: [
