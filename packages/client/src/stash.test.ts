@@ -511,6 +511,90 @@ describe('createStash', () => {
       }).toEqual({ title: URL_A, content: { kind: 'none', text: '' }, asked: 1 });
     });
 
+    describe('reading a link again on request', () => {
+      /** A link whose first read found nothing, with a title and a note the person wrote. */
+      async function unreadable() {
+        const { backend, phone } = await registered();
+        const saved = await phone.stash.save(URL_A);
+        await phone.stash.idle();
+        await phone.stash.change(async (sync) => {
+          await sync.editItem(saved.id, { title: 'Mi enlace', note: 'para el finde' });
+          await sync.classify(saved.id, { starred: true });
+        });
+        return { backend, phone, saved };
+      }
+
+      it('should store what the page gives now and keep the title and the note', async () => {
+        const { backend, phone, saved } = await unreadable();
+        articleAt(backend, URL_A, 'La despensa');
+
+        const found = await phone.stash.retryRead(saved.id);
+        const item = phone.stash.sync.getItem(saved.id);
+
+        expect({
+          found,
+          preview: item?.preview?.title,
+          title: item?.title,
+          note: item?.note,
+          starred: item?.starred,
+        }).toEqual({
+          found: true,
+          preview: 'La despensa',
+          title: 'Mi enlace',
+          note: 'para el finde',
+          starred: true,
+        });
+      });
+
+      it('should say false and leave the item when the page still gives nothing', async () => {
+        const { backend, phone, saved } = await unreadable();
+        const before = phone.stash.sync.getItem(saved.id);
+        backend.pages.set(URL_A, { kind: 'x', oembed: null, page: null });
+
+        const empty = await phone.stash.retryRead(saved.id);
+        backend.pages.delete(URL_A);
+        const gone = await phone.stash.retryRead(saved.id);
+
+        expect({ empty, gone, same: phone.stash.sync.getItem(saved.id) }).toEqual({
+          empty: false,
+          gone: false,
+          same: before,
+        });
+      });
+
+      it('should throw, and ask again later, when the proxy is busy', async () => {
+        const { backend, phone, saved } = await unreadable();
+        backend.pages.set(URL_A, { status: 429, code: 'RATE_LIMITED' });
+
+        const busy = await phone.stash.retryRead(saved.id).catch((error: unknown) => error);
+        articleAt(backend, URL_A, 'La despensa');
+
+        expect({
+          busy: busy instanceof Error,
+          again: await phone.stash.retryRead(saved.id),
+        }).toEqual({ busy: true, again: true });
+      });
+
+      it('should throw without connection, for an unknown item and for one still queued', async () => {
+        const { backend, phone, saved } = await unreadable();
+        const asked = backend.extracted.length;
+        backend.online = false;
+        const offline = await codeOf(phone.stash.retryRead(saved.id));
+        const queued = await phone.stash.save(URL_B);
+        backend.online = true;
+        const waiting = await codeOf(phone.stash.retryRead(queued.id));
+        const unknown = await codeOf(phone.stash.retryRead('00000000-0000-4000-8000-000000000000'));
+        await phone.stash.refresh();
+
+        expect({ offline, waiting, unknown, asked: backend.extracted.length - asked }).toEqual({
+          offline: 'OFFLINE',
+          waiting: 'INVALID_INPUT',
+          unknown: 'NOT_FOUND',
+          asked: 1,
+        });
+      });
+    });
+
     it('should try again later when the proxy is only busy', async () => {
       const { backend, phone } = await registered();
       backend.pages.set(URL_A, { status: 429, code: 'RATE_LIMITED' });

@@ -122,6 +122,15 @@ export interface Stash {
    */
   save(url: string, options?: SaveOptions): Promise<SavedLink>;
   /**
+   * Reads the link of a saved item again, asked by the person: unlike the background reads it
+   * says how it went. Resolves `true` once something was found and stored (title, description,
+   * image, type); `false` when the page still gives nothing, leaving the item as it was. Only
+   * the preview and the content change: never the title the person typed, the note or the
+   * classification. Throws when it could not ask (offline, queued, deleted, a busy or failing
+   * proxy).
+   */
+  retryRead(id: string): Promise<boolean>;
+  /**
    * Runs a change through the sync client, one at a time: each change starts from the copy the
    * previous one left, so a background read and a classification never overwrite each other.
    */
@@ -565,6 +574,33 @@ export function createStash(options: StashOptions = {}): Stash {
       }
       if (item.alreadySaved && !item.queued && isOnline()) void track(refreshSaved(item.id, read));
       return item;
+    },
+
+    async retryRead(id) {
+      await open();
+      if (!isOnline()) throw new SyncError('OFFLINE', 'There is no connection');
+      const item = sync.getItem(id);
+      if (item === null) throw new SyncError('NOT_FOUND', 'No such item');
+      const token = (await account.getSession())?.token;
+      if (!token || !readPages || item.queued || reading.has(id)) {
+        throw new SyncError('INVALID_INPUT', 'This link cannot be read now');
+      }
+      reading.add(id);
+      try {
+        let result: ReadResult;
+        try {
+          result = readExtract(await extract(token, item.url), item.url);
+        } catch (error) {
+          // A page that will not give anything: nothing to store.
+          if (error instanceof ExtractError && error.permanent) return false;
+          throw error;
+        }
+        if (!readSomething(result)) return false;
+        await storeResult(id, await withThumbnail(id, token, result, item));
+        return true;
+      } finally {
+        reading.delete(id);
+      }
     },
 
     change,
