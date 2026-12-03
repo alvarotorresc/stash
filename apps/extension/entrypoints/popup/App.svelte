@@ -299,7 +299,7 @@
         {/each}
       </div>
       {#if subs.length > 0}
-        <h2 class="h">Subcategoría</h2>
+        <h2 class="h sub">Subcategoría</h2>
         <div class="chips" role="group" aria-label="Subcategoría">
           {#each subs as sub (sub.id)}
             <Chip selected={place.sub?.id === sub.id} onclick={() => pickSub(item, sub.id)}>
@@ -308,7 +308,7 @@
           {/each}
         </div>
       {/if}
-      <p class="hint">Si no eliges nada, se queda en la Bandeja.</p>
+      {#if !place.top}<p class="hint">Si no eliges nada, se queda en la Bandeja.</p>{/if}
     </section>
 
     <div class="chips">
@@ -517,6 +517,9 @@
     color: var(--muted);
     font: 700 var(--fs-help) var(--font-sans);
     letter-spacing: 0;
+  }
+  .sub {
+    margin-top: 8px;
   }
   .chips {
     display: flex;
