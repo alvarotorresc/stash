@@ -104,7 +104,7 @@ describe('sync client against the Worker', () => {
     const kept = await phone.client.saveLink({
       url: 'https://example.com/kept',
       categoryId: category.id,
-      tags: ['cena'],
+      starred: true,
     });
     const gone = await phone.client.saveLink({ url: 'https://example.com/gone' });
     await desktop.client.sync();
@@ -116,14 +116,14 @@ describe('sync client against the Worker', () => {
 
     expect({
       first,
-      after: desktop.client.listItems().map(({ id, category: c, tags }) => ({
+      after: desktop.client.listItems().map(({ id, category: c, starred }) => ({
         id,
         category: c,
-        tags: tags.map(({ name }) => name),
+        starred,
       })),
     }).toEqual({
       first: ['https://example.com/gone', 'https://example.com/kept'],
-      after: [{ id: kept.id, category: null, tags: ['cena'] }],
+      after: [{ id: kept.id, category: null, starred: true }],
     });
   });
 

@@ -145,7 +145,7 @@ key chain with the account API. It never stores or sends the password.
 ## Sync
 
 `createSyncClient({ getToken, getDataKey, cache?, isOnline?, baseUrl?, fetch? })` from
-`@stash/core/sync` keeps the account's items, categories and tags in step with the server. It
+`@stash/core/sync` keeps the account's items and categories in step with the server. It
 holds the decrypted copy in memory only; on disk there is the encrypted cache, and on the server
 only encrypted blobs with their id, kind and version.
 
@@ -181,33 +181,48 @@ id).
 creating anything. Links are compared by a key, not by their text: scheme and host in lowercase,
 no `#fragment`, no tracking parameters (`utm_*`, `fbclid`, `gclid`, `igsh`, `igshid`, and `si` on
 YouTube and Spotify), no trailing slash in the path (except the root) and no default port. The
-saved URL is never rewritten; only the comparison uses the key. An item that is pending, read or
-discarded counts as saved; a deleted one does not, so saving it again creates a new item.
+saved URL is never rewritten; only the comparison uses the key. An item counts as saved whether it is read or not; a deleted one does not, so saving it again creates a new item.
 
 Known limit: the check runs on this device's copy. Two devices that save the same URL while
 offline at the same time each create an item, and both survive the next `sync()`.
 
 ### API
 
-| Method                                                   | What it does                                                                  |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `open()` / `sync()`                                      | Load the cache (works offline) / upload the queue and pull changes.           |
-| `listItems()` / `getItem(id)`                            | Items newest first, with category and tags resolved, as `ItemView`.           |
-| `search({ query?, status?, source?, categoryId?, ... })` | Local search over title, URL, preview, tags and read content, plus filters.   |
-| `saveLink({ url, preview?, content?, tags?, ... })`      | Saves a link, pending and unclassified unless told otherwise; queued offline. |
-| `setReadResult(id, { preview, content, thumbnail? })`    | Stores what reading the link produced.                                        |
-| `classify(id, { categoryId?, priority?, tags? })`        | Sets category, priority (`high`, `medium`, `low` or `null`) and tags by name. |
-| `setStatus(id, status)`                                  | Marks `read`, `discarded` or `pending`; returns an undo.                      |
-| `deleteItem(id)`                                         | Deletes the item; returns an undo that brings it back.                        |
-| `listCategories()` / `createCategory(name)`              | Categories in order of importance, with item counts / adds one at the end.    |
-| `renameCategory(id, name)` / `deleteCategory(id)`        | Renames / deletes; its items stay, without category.                          |
-| `reorderCategories(ids)`                                 | New order: every category id once, most important first.                      |
-| `listTags()` / `renameTag(id, name)` / `deleteTag(id)`   | Tags by use; renaming onto an existing name merges both; deleting unlinks it. |
-| `pendingUploads()` / `subscribe(listener)` / `clear()`   | Queue size / change notifications / forget everything local.                  |
+| Method                                                            | What it does                                                                            |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `open()` / `sync()`                                               | Load the cache (works offline) / upload the queue and pull changes.                     |
+| `listItems()` / `getItem(id)`                                     | Items newest first, with the category resolved, as `ItemView`.                          |
+| `search({ query?, read?, starred?, type?, source?, ... })`        | Local search over title, note, URL, preview and read content, plus filters.             |
+| `saveLink({ url, preview?, content?, title?, starred?, ... })`    | Saves a link, unread and in the inbox unless told otherwise; queued offline.            |
+| `setReadResult(id, { preview, content, thumbnail? })`             | Stores what reading the link produced (the type is worked out again).                   |
+| `classify(id, { categoryId?, starred? })`                         | Sets the category (`null` is the inbox) and the star.                                   |
+| `editItem(id, { title?, note? })`                                 | Sets the title typed by hand (empty goes back to the page's) and the note.              |
+| `setRead(id, read)`                                               | Marks read (with its date) or unread; returns an undo.                                  |
+| `deleteItem(id)`                                                  | Deletes the item; returns an undo that brings it back.                                  |
+| `listCategories()` / `createCategory(name, { parentId?, view? })` | Categories in order, with item counts / adds one (a subcategory with `parentId`).       |
+| `renameCategory(id, name)` / `setCategoryView(id, view)`          | Renames / shows its items as a `list` or as `photos`.                                   |
+| `moveCategory(id, parentId)` / `deleteCategory(id)`               | Moves under a top-level one / deletes it with its subcategories; items go to the inbox. |
+| `reorderCategories(ids)`                                          | New order among siblings: every category id of one level once, most important first.    |
+| `migrate()` / `listDiscarded()` / `deleteDiscarded()`             | Rewrites older records as version 2 / lists items discarded before / deletes them.      |
+| `pendingUploads()` / `subscribe(listener)` / `clear()`            | Queue size / change notifications / forget everything local.                            |
 
-- An item is still to classify while it lacks a priority or a category: `isUnclassified(item)`, or
-  `search({ unclassified: true })`. `categoryId: null` filters items without category.
-- Tag names match ignoring case; category and tag names are trimmed, with length limits.
+- An item's `type` (`reel`, `video`, `post` or `article`) is worked out from its source and its
+  address (`detectItemType`) and is never edited by hand.
+- Categories have a single level: a subcategory hangs from a top-level category, and a category
+  that has subcategories cannot become one. The inbox is whatever has no category:
+  `isUnclassified(item)`, or `search({ unclassified: true })`.
+- The title typed by hand (`customTitle`) lives apart from the page's own, so reading the link
+  again never overwrites it; `title` on an `ItemView` is the one to show.
+- Records are always written as schema version 2. Version 1 records (status, priority, tags and
+  tag records) are still read, so older devices and unmigrated accounts keep working, and
+  `migrate()` rewrites them in place: priority `high` becomes a star, `pending` and `read` become
+  `read: false` and `true`, and the tags go into the note as an `Etiquetas: a, b` line. It runs
+  after a complete pull, writes nothing when there is nothing to migrate, and keeps the
+  thumbnail. Items discarded before are not touched: they are hidden, `migrate()` returns them,
+  and `deleteDiscarded()` removes them once the user has confirmed. The `tag` record kind stays
+  valid in the wire contract so those records can be deleted.
+- Category names are trimmed, with length limits; a title is limited to 300 characters and a note
+  to 5 000.
 - Undo is another change: it needs the network too.
 - Failures are `SyncError` with `code`: `OFFLINE`, `LOCKED` (no session or data key),
   `UNAUTHORIZED`, `NOT_FOUND`, `INVALID_INPUT`, `TOO_LARGE`, `QUOTA_EXCEEDED`, `RATE_LIMITED`
