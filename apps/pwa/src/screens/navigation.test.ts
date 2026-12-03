@@ -69,7 +69,7 @@ describe('Inbox', () => {
     const { app } = await renderApp('#/');
     const card = screen.getByText('Flan de huevo en cinco minutos, sin horno').closest('li');
 
-    await fireEvent.click(within(card as HTMLElement).getByRole('button', { name: 'Colocar' }));
+    await fireEvent.click(within(card as HTMLElement).getByRole('button', { name: /^Colocar/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Colocar guardado' });
     await fireEvent.click(within(sheet).getByRole('button', { name: /^Postres/ }));
 
@@ -92,7 +92,7 @@ describe('Inbox', () => {
       ['place', { step: 2 }],
       ['inboxEmpty'],
     ]);
-    expect(await screen.findByText('Bandeja vacía')).toBeTruthy();
+    expect(await screen.findByText('Todo colocado')).toBeTruthy();
   });
 
   it('should not play anything when placing fails or returns to the inbox', async () => {
