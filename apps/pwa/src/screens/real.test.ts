@@ -123,7 +123,7 @@ describe('Saving and reading on the real service', () => {
     );
     const { app, stash } = await renderRealApp(`?share=${encodeURIComponent(ARTICLE)}#/`, device);
 
-    const sheet = await screen.findByRole('dialog', { name: 'Colocar guardado' });
+    const sheet = await screen.findByRole('dialog', { name: 'Guardar en Stash' });
     await fireEvent.keyDown(sheet, { key: 'Escape' });
     await waitFor(() => expect(app.sheet).toBeNull());
     await stash.idle();
@@ -134,9 +134,9 @@ describe('Saving and reading on the real service', () => {
     });
     app.router.go({ name: 'item', id: saved?.id ?? '' });
 
-    expect(((await screen.findByLabelText('Título')) as HTMLInputElement).value).toBe(
-      'Cómo ordenar la despensa',
-    );
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Cómo ordenar la despensa' }),
+    ).toBeTruthy();
     expect(await screen.findByText(/lentejas y arroz/)).toBeTruthy();
     expect(document.querySelector('script')).toBeNull();
   });
@@ -147,7 +147,7 @@ describe('Saving and reading on the real service', () => {
 
     await renderRealApp(`?share=${encodeURIComponent(ARTICLE)}#/`, device);
 
-    expect(await screen.findByRole('dialog', { name: 'Colocar guardado' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Guardar en Stash' })).toBeTruthy();
     expect(device.stash.sync.pendingUploads()).toBe(1);
   });
 
@@ -169,7 +169,7 @@ describe('Saving and reading on the real service', () => {
 
   async function saveAndOpen(device: ReturnType<typeof realDevice>, url: string) {
     const { app, stash } = await renderRealApp(`?share=${encodeURIComponent(url)}#/`, device);
-    const sheet = await screen.findByRole('dialog', { name: 'Colocar guardado' });
+    const sheet = await screen.findByRole('dialog', { name: 'Guardar en Stash' });
     await fireEvent.keyDown(sheet, { key: 'Escape' });
     await waitFor(() => expect(app.sheet).toBeNull());
     await stash.idle();
@@ -208,14 +208,13 @@ describe('Saving and reading on the real service', () => {
     expect(saved).toMatchObject({ source: 'tiktok', origin: '@ana' });
     app.router.go({ name: 'item', id: saved?.id ?? '' });
 
-    expect(((await screen.findByLabelText('Título')) as HTMLInputElement).value).toMatch(
-      /despensa/,
-    );
-    expect(screen.getByText(/Vídeo · TikTok, @ana/)).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: /despensa/ })).toBeTruthy();
+    expect(screen.getByText('Vídeo')).toBeTruthy();
+    expect(screen.getByText(/TikTok, @ana/)).toBeTruthy();
     expect((await screen.findAllByText(/Cómo ordenar la despensa #orden/)).length).toBeGreaterThan(
       0,
     );
-    expect(screen.getByRole('button', { name: /Abrir original/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Abrir original/ })).toBeTruthy();
   });
 
   it('should title a post on X with its text', async () => {
