@@ -1,6 +1,7 @@
 import { getContext, setContext } from 'svelte';
 import type { UndoToastData } from '@stash/ui';
 import { changeMessage } from './attempt';
+import { feedback } from './feedback';
 import { Router } from './router.svelte';
 import type { Category, Item, Session, StashService, Undo } from './service';
 
@@ -113,12 +114,14 @@ export class AppState {
     }
     try {
       const item = await this.service.save(url);
+      feedback('save');
       this.openSheet({
         variant: item.queued ? 'queued' : 'saved',
         itemId: item.id,
         duplicate: item.alreadySaved,
       });
     } catch {
+      feedback('error');
       this.failure = 'No se ha podido guardar el enlace. Vuelve a compartirlo en un momento.';
     }
   }
@@ -162,8 +165,10 @@ export class AppState {
   }
 
   /** Discarding deletes the item; Deshacer brings it back. */
-  discard(id: string): Promise<boolean> {
-    return this.#withUndo('Descartado', () => this.service.deleteItem(id));
+  async discard(id: string): Promise<boolean> {
+    const done = await this.#withUndo('Descartado', () => this.service.deleteItem(id));
+    if (done) feedback('delete');
+    return done;
   }
 
   async #withUndo(message: string, run: () => Promise<Undo>): Promise<boolean> {
@@ -178,7 +183,7 @@ export class AppState {
   async undo(id: UndoToastData['id']) {
     const action = this.#undo?.id === id ? this.#undo : null;
     this.expire(id);
-    if (action) await this.change(action.undo);
+    if (action && (await this.change(action.undo))) feedback('undo');
   }
 
   expire(id: UndoToastData['id']) {

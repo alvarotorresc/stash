@@ -1,11 +1,36 @@
 <script lang="ts">
-  import { Button, Dialog, PasswordField, SettingsGroup, SettingsRow, SubpageBar } from '@stash/ui';
+  import {
+    Button,
+    Checkbox,
+    Dialog,
+    PasswordField,
+    SettingsGroup,
+    SettingsRow,
+    SubpageBar,
+  } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
+  import { getFeedbackSettings, setFeedbackSettings, unlockFeedback } from '../lib/feedback';
   import { shortDate } from '../lib/format';
   import { AccountError } from '../lib/service';
   import ChangePassword from './ChangePassword.svelte';
 
   const app = useApp();
+
+  const feedbackSettings = getFeedbackSettings();
+  let sounds = $state(feedbackSettings.sounds);
+  let vibration = $state(feedbackSettings.vibration);
+
+  function setSounds(on: boolean) {
+    sounds = on;
+    setFeedbackSettings({ sounds, vibration });
+    // Switching sounds on is a tap, the moment the audio is allowed to start.
+    if (on) unlockFeedback();
+  }
+
+  function setVibration(on: boolean) {
+    vibration = on;
+    setFeedbackSettings({ sounds, vibration });
+  }
 
   let deleting = $state(false);
   let password = $state('');
@@ -93,6 +118,17 @@
       chevron
       onclick={() => app.router.replace({ name: 'categories' })}
     />
+  </SettingsGroup>
+
+  <SettingsGroup title="Sonido y vibración">
+    <li class="switch">
+      <Checkbox label="Sonidos" checked={sounds} onchange={setSounds} />
+      <p>Un tono suave al guardar, colocar, deshacer, en los errores y al vaciar la Bandeja.</p>
+    </li>
+    <li class="switch">
+      <Checkbox label="Vibración" checked={vibration} onchange={setVibration} />
+      <p>Al guardar, borrar, deshacer, en los errores y al vaciar la Bandeja.</p>
+    </li>
   </SettingsGroup>
 
   <SettingsGroup title="Tus datos">
@@ -188,5 +224,16 @@
   }
   .acts > :global(.btn) {
     flex: 1;
+  }
+  .switch {
+    padding: 8px 0 12px;
+  }
+  .switch:not(:first-child) {
+    border-top: 1px solid var(--line);
+  }
+  .switch p {
+    margin: 0 0 0 36px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
   }
 </style>
