@@ -50,9 +50,10 @@ export interface XExtract {
 }
 
 /**
- * Instagram: preview only, from the meta tags of the post page. `page` is null when Instagram
- * does not serve it (it usually answers 429 or redirects to the login); the client then keeps the
- * plain link.
+ * Instagram: preview only. For a post, `page` is a small HTML document built by the proxy from the
+ * public embed page, with the caption, author and image in Open Graph tags; for any other
+ * Instagram page it is the page itself. `page` is null when Instagram does not serve it (it
+ * usually answers 429 or redirects to the login); the client then keeps the plain link.
  */
 export interface InstagramExtract {
   kind: 'instagram';

@@ -11,14 +11,10 @@
     ItemList,
     ItemRow,
     PreviewContent,
-    PrioritySegment,
     SelectField,
     Spinner,
     SubpageBar,
-    TagInput,
     Thumbnail,
-    type Priority,
-    type TagSuggestion,
   } from '@stash/ui';
   import {
     AccountError,
@@ -56,18 +52,9 @@
   let error = $state<string | undefined>(undefined);
   let busy = $state(false);
   let categories = $state<{ id: string; name: string }[]>([]);
-  let usedTags = $state<TagSuggestion[]>([]);
-  let tagQuery = $state('');
   let saveFailed = $state(false);
   /** Where Volver goes from the list: the save, or nothing to go back to. */
   let home = $state<View>({ name: 'unsupported' });
-  const suggestions = $derived.by(() => {
-    const needle = tagQuery.trim().toLowerCase();
-    const current = view.name === 'saved' ? view.item.tags : [];
-    return needle
-      ? usedTags.filter((tag) => tag.name.includes(needle) && !current.includes(tag.name))
-      : [];
-  });
 
   const ERRORS: Record<AccountError['code'], string> = {
     'invalid-credentials': 'El email o la contraseña no son correctos.',
@@ -106,13 +93,11 @@
     view = { name: 'saving', page };
     saveFailed = false;
     try {
-      const [item, loadedCategories, loadedTags] = await Promise.all([
+      const [item, loadedCategories] = await Promise.all([
         service.save({ ...page, url }),
         service.listCategories(),
-        service.listTags(),
       ]);
       categories = loadedCategories;
-      usedTags = loadedTags;
       view = { name: 'saved', item };
       home = view;
     } catch {
@@ -262,22 +247,19 @@
       </div>
     </div>
     <div class="controls">
-      <PrioritySegment
-        value={item.priority}
-        onchange={(priority: Priority | null) => change({ priority })}
-      />
+      <button
+        type="button"
+        class="star"
+        aria-pressed={item.starred}
+        onclick={() => change({ starred: !item.starred })}
+      >
+        Importante
+      </button>
       <SelectField
         label="Categoría"
         value={item.categoryId ?? ''}
         options={categoryOptions}
         onchange={(value) => change({ categoryId: value || null })}
-      />
-      <TagInput
-        tags={item.tags}
-        {suggestions}
-        bind:query={tagQuery}
-        onadd={(name) => change({ tags: [...item.tags, name] })}
-        onremove={(name) => change({ tags: item.tags.filter((tag) => tag !== name) })}
       />
     </div>
     <div class="acts">
@@ -435,6 +417,20 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  .star {
+    min-height: 44px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ink);
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .star[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
   }
   .acts {
     display: flex;

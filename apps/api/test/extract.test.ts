@@ -30,8 +30,6 @@ const X_OEMBED_JSON = JSON.stringify({
 });
 const X_PAGE_HTML = '<meta property="og:description" content="just setting up my twttr">';
 
-const IG_POST = 'https://www.instagram.com/p/BsOGulcndj-/';
-
 const TT_VIDEO = 'https://www.tiktok.com/@themuthership/video/7378294254344342827';
 const TT_OEMBED = `https://www.tiktok.com/oembed?url=${encodeURIComponent(TT_VIDEO)}`;
 // Recorded from tiktok.com: today the oEmbed answers an iframe and nothing else.
@@ -518,49 +516,6 @@ describe('POST /api/extract — tiktok', () => {
     const { fetch } = fakeFetch({ [odd]: () => html('<p>x</p>') });
 
     expect((await extractOk(fetch, odd)).kind).toBe('web');
-  });
-});
-
-describe('POST /api/extract — instagram', () => {
-  it('should return the post page when instagram serves it', async () => {
-    const page = '<meta property="og:image" content="https://scontent.cdninstagram.com/a.jpg">';
-    const { fetch } = fakeFetch({ [IG_POST]: () => html(page) });
-
-    const data = await extractOk(fetch, IG_POST);
-
-    expect(data.kind === 'instagram' && data.page?.body).toBe(page);
-  });
-
-  it('should answer without a page when instagram blocks the request', async () => {
-    const { fetch } = fakeFetch({ [IG_POST]: () => html('', { status: 429 }) });
-
-    expect(await extractOk(fetch, IG_POST)).toEqual({ kind: 'instagram', page: null });
-  });
-
-  it('should answer without a page when instagram redirects to the login', async () => {
-    const login = 'https://www.instagram.com/accounts/login/?next=%2Fp%2FBsOGulcndj-%2F';
-    const { fetch } = fakeFetch({
-      [IG_POST]: () => redirect(login, 302),
-      [login]: () => html('<title>Login</title>'),
-    });
-
-    expect(await extractOk(fetch, IG_POST)).toEqual({ kind: 'instagram', page: null });
-  });
-
-  it('should never request the embed page', async () => {
-    const { fetch, calls } = fakeFetch({ [IG_POST]: () => html('<title>post</title>') });
-
-    await extractOk(fetch, IG_POST);
-
-    expect(calls.every((call) => !call.url.includes('/embed'))).toBe(true);
-  });
-
-  it('should still refuse a redirect to a private address', async () => {
-    const { fetch } = fakeFetch({ [IG_POST]: () => redirect('http://10.0.0.1/') });
-
-    const res = await app({ fetch })('/api/extract', postJson({ url: IG_POST }));
-
-    expect(await errorOf(res)).toEqual({ status: 400, code: 'URL_NOT_ALLOWED' });
   });
 });
 

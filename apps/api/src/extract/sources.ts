@@ -13,6 +13,7 @@ import {
   UpstreamError,
   type RequestContext,
 } from './safe-fetch';
+import { embedToPreview, instagramEmbedUrl, instagramPost } from './instagram';
 
 export interface DocumentLimits {
   /** Pages and feeds: cut at this size (the `<head>` is at the start). */
@@ -206,16 +207,35 @@ async function extractTikTok(url: URL, ctx: SourceContext): Promise<ExtractData>
   };
 }
 
-// --- Instagram: preview from meta tags only; never the embed page. ---
+// --- Instagram: the public embed page of the post; preview only. ---
 
 export function isInstagramUrl(url: URL): boolean {
   return hostIs(url, 'instagram.com') || hostIs(url, 'instagr.am');
 }
 
 async function extractInstagram(url: URL, ctx: SourceContext): Promise<ExtractData> {
+  const post = instagramPost(url);
+  // Not a post (a profile, a story...): the generic preview, as before.
+  if (!post) return extractInstagramPage(url, ctx);
+  try {
+    const embed = await fetchDocument(instagramEmbedUrl(post), HTML, ctx);
+    // Never the post page: it answers 429 or the login. A redirect to the login, or markup
+    // without a post, is "no preview" and the client keeps the plain link.
+    const landedOnLogin = new URL(embed.url).pathname.startsWith('/accounts/login');
+    const page = landedOnLogin ? null : embedToPreview(embed.body, embed.url);
+    return { kind: 'instagram', page };
+  } catch (error) {
+    if (error instanceof UpstreamError && error.code !== 'URL_NOT_ALLOWED') {
+      return { kind: 'instagram', page: null };
+    }
+    throw error;
+  }
+}
+
+async function extractInstagramPage(url: URL, ctx: SourceContext): Promise<ExtractData> {
   try {
     const page = await fetchDocument(url, HTML, ctx);
-    // A redirect to the login page carries no preview of the post.
+    // A redirect to the login page carries no preview.
     const landedOnLogin = new URL(page.url).pathname.startsWith('/accounts/login');
     return { kind: 'instagram', page: landedOnLogin ? null : page };
   } catch (error) {

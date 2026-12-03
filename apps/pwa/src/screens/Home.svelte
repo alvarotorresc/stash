@@ -8,7 +8,6 @@
     ItemList,
     ItemRow,
     LoadingRows,
-    PRIORITY_LABELS,
     ScreenTitle,
     SegmentedTabs,
     UnsortedStrip,
@@ -16,38 +15,30 @@
   import { useApp } from '../lib/app.svelte';
   import { originLabel } from '../lib/format';
   import { groupPending } from '../lib/pending';
-  import type { Item, Status } from '../lib/service';
+  import type { Item } from '../lib/service';
   import TabLayout from './TabLayout.svelte';
 
   const app = useApp();
 
-  const TABS: { id: Status; label: string }[] = [
+  const TABS: { id: 'pending' | 'read'; label: string }[] = [
     { id: 'pending', label: 'Pendientes' },
     { id: 'read', label: 'Leídos' },
-    { id: 'discarded', label: 'Descartados' },
   ];
   const EMPTY = {
-    read: {
-      title: 'Aún no has leído nada',
-      text: 'Lo que marques como leído se queda aquí, por si quieres volver a ello.',
-    },
-    discarded: {
-      title: 'No has descartado nada',
-      text: 'Lo que descartes no se pierde: lo encontrarás aquí.',
-    },
-  } as const;
+    title: 'Aún no has leído nada',
+    text: 'Lo que marques como leído se queda aquí, por si quieres volver a ello.',
+  };
 
   const tab = $derived(app.homeTab);
   const title = $derived(TABS.find((entry) => entry.id === tab)?.label ?? 'Pendientes');
   const view = $derived(groupPending(app.items, app.categories));
-  // Read and discarded: the most recently closed first. The saved date stands in for an item
-  // that never recorded a change.
+  // Read: the most recently read first. The saved date stands in for an item without a date.
   const closed = $derived(
     tab === 'pending'
       ? []
       : app.items
-          .filter((item) => item.status === tab)
-          .sort((a, b) => (b.statusChangedAt ?? b.savedAt) - (a.statusChangedAt ?? a.savedAt)),
+          .filter((item) => item.read)
+          .sort((a, b) => (b.readAt ?? b.savedAt) - (a.readAt ?? a.savedAt)),
   );
   const subtitle = $derived(
     app.loading ? 'Cargando…' : view.total === 0 ? 'Nada por leer' : `${view.total} por leer`,
@@ -94,7 +85,7 @@
       <LoadingRows />
     {:else if tab !== 'pending'}
       {#if closed.length === 0}
-        <EmptyState title={EMPTY[tab].title} text={EMPTY[tab].text} />
+        <EmptyState title={EMPTY.title} text={EMPTY.text} />
       {:else}
         <ItemList label={title}>
           {#each closed as item (item.id)}
@@ -127,10 +118,9 @@
         {/each}
       </UnsortedStrip>
 
-      {#each view.groups as group (group.priority)}
-        {@const name = PRIORITY_LABELS[group.priority]}
-        <GroupHeader {name} count={group.items.length} />
-        <ItemList label={name}>
+      {#each view.groups as group (group.name)}
+        <GroupHeader name={group.name} count={group.items.length} />
+        <ItemList label={group.name}>
           {#each group.items as item (item.id)}
             <ItemRow
               title={item.title}

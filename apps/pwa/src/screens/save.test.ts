@@ -28,7 +28,7 @@ describe('Save sheet from the share target', () => {
     expect(
       within(sheet).getByText('Lo guardaste antes. Puedes abrirlo o clasificarlo.'),
     ).toBeTruthy();
-    expect(within(sheet).getByRole('group', { name: 'Prioridad' })).toBeTruthy();
+    expect(within(sheet).getByRole('button', { name: 'Importante' })).toBeTruthy();
     expect(app.items).toHaveLength(before);
 
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Abrir' }));
@@ -52,7 +52,7 @@ describe('Save sheet from the share target', () => {
 
     await waitFor(() => expect(app.sheet).toBeNull());
     const saved = app.items.find((item) => item.url === 'https://example.com/articulo');
-    expect(saved?.priority).toBeNull();
+    expect(saved?.categoryId).toBeNull();
     expect(screen.getByRole('region', { name: /Sin clasificar \(3\)/ })).toBeTruthy();
   });
 
@@ -76,7 +76,7 @@ describe('Save sheet from the share target', () => {
 
     const sheet = await screen.findByRole('dialog', { name: /En cola:/ });
     expect(within(sheet).getByText('Sin conexión')).toBeTruthy();
-    expect(within(sheet).queryByRole('group', { name: 'Prioridad' })).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: 'Importante' })).toBeNull();
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Vale' }));
     expect(app.sheet).toBeNull();
   });

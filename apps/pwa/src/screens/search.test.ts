@@ -14,18 +14,18 @@ describe('Search', () => {
     expect(within(results).getAllByText('abono').length).toBeGreaterThan(0);
   });
 
-  it('should filter by status, source, category and priority', async () => {
+  it('should filter by read mark, source, category and importance', async () => {
     await renderApp('#/buscar');
     await screen.findByText(/resultados/);
 
     await fireEvent.change(screen.getByRole('combobox', { name: 'Origen' }), {
       target: { value: 'reddit' },
     });
-    await fireEvent.change(screen.getByRole('combobox', { name: 'Prioridad' }), {
-      target: { value: 'low' },
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Importancia' }), {
+      target: { value: 'starred' },
     });
     expect(await screen.findByText('1 resultado')).toBeTruthy();
-    expect(screen.getByText(/Gran Vía en obras/)).toBeTruthy();
+    expect(screen.getByText(/abono transporte/)).toBeTruthy();
 
     await fireEvent.change(screen.getByRole('combobox', { name: 'Estado' }), {
       target: { value: 'read' },
@@ -35,7 +35,7 @@ describe('Search', () => {
     await fireEvent.change(screen.getByRole('combobox', { name: 'Origen' }), {
       target: { value: 'all' },
     });
-    await fireEvent.change(screen.getByRole('combobox', { name: 'Prioridad' }), {
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Importancia' }), {
       target: { value: 'all' },
     });
     await fireEvent.change(screen.getByRole('combobox', { name: 'Categoría' }), {

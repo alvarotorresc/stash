@@ -3,12 +3,10 @@
   import Button from './Button.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
   import InlineNotice from './InlineNotice.svelte';
-  import PrioritySegment from './PrioritySegment.svelte';
-  import TagInput from './TagInput.svelte';
   import Thumbnail from './Thumbnail.svelte';
   import Icon from './icons/Icon.svelte';
   import type { IconName } from './icons/icons';
-  import type { CategoryOption, Priority, TagSuggestion, Tone } from './types';
+  import type { CategoryOption, Tone } from './types';
 
   interface Props {
     open: boolean;
@@ -22,18 +20,13 @@
     duplicate?: boolean;
     title: string;
     thumbnail?: { src?: string; tone?: Tone; icon?: IconName };
-    priority?: Priority | null;
+    /** Marked as important. */
+    starred?: boolean;
     categories?: CategoryOption[];
     category?: string | null;
-    tags?: string[];
-    tagSuggestions?: TagSuggestion[];
-    tagQuery?: string;
-    onpriority?: (value: Priority | null) => void;
+    onstar?: (value: boolean) => void;
     oncategory?: (id: string | null) => void;
     oncreatecategory?: (name: string) => void;
-    ontagquery?: (query: string) => void;
-    ontagadd?: (name: string) => void;
-    ontagremove?: (name: string) => void;
     /** Listo or Vale. */
     ondone: () => void;
     /** Opens the existing item; only offered when `duplicate` and not waiting offline. */
@@ -48,18 +41,12 @@
     duplicate = false,
     title,
     thumbnail,
-    priority = null,
+    starred = false,
     categories = [],
     category = null,
-    tags = [],
-    tagSuggestions = [],
-    tagQuery = $bindable(''),
-    onpriority = () => {},
+    onstar = () => {},
     oncategory = () => {},
     oncreatecategory = () => {},
-    ontagquery,
-    ontagadd = () => {},
-    ontagremove = () => {},
     ondone,
     onopen,
     onclose,
@@ -95,8 +82,8 @@
   {#if queued}
     <div class="gap-16">
       <InlineNotice icon="cloud_off" title="Sin conexión">
-        El enlace se sube y se lee en cuanto vuelva la red. Podrás clasificarlo después desde
-        Pendientes.
+        El enlace se sube y se lee en cuanto vuelva la red. Podrás clasificarlo después desde la
+        bandeja.
       </InlineNotice>
     </div>
     <div class="done"><Button variant="primary" block onclick={ondone}>Vale</Button></div>
@@ -109,20 +96,15 @@
       </p>
     {/if}
     <div class="controls">
-      <PrioritySegment value={priority} onchange={onpriority} />
+      <button type="button" class="star" aria-pressed={starred} onclick={() => onstar(!starred)}>
+        <Icon name="star" size={20} filled={starred} />
+        Importante
+      </button>
       <CategoryPicker
         {categories}
         selected={category}
         onselect={oncategory}
         oncreate={oncreatecategory}
-      />
-      <TagInput
-        {tags}
-        suggestions={tagSuggestions}
-        bind:query={tagQuery}
-        onquery={ontagquery}
-        onadd={ontagadd}
-        onremove={ontagremove}
       />
     </div>
     <div class="done">
@@ -134,7 +116,7 @@
       {/if}
     </div>
     {#if variant === 'saved' && !duplicate}
-      <p class="small">Si cierras sin tocar nada, se queda en Sin clasificar.</p>
+      <p class="small">Si cierras sin tocar nada, se queda sin categoría.</p>
     {/if}
   {/if}
 </BottomSheet>
@@ -180,6 +162,25 @@
     flex-direction: column;
     gap: 16px;
     margin-top: 14px;
+  }
+  .star {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: var(--target);
+    border: 1.5px solid var(--accent);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ink);
+    font-size: 15px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .star[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
   }
   .gap-16 {
     margin-top: 16px;

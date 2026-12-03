@@ -11,7 +11,7 @@ describe('Reading', () => {
     expect(screen.getByRole('link', { name: /Abrir original/ }).getAttribute('href')).toBe(
       'https://lacocinaordenada.es/organizar-la-despensa',
     );
-    expect(screen.getByRole('button', { name: /Clasificar:.*Casa.*Alta.*despensa/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Clasificar:.*Casa.*Importante/ })).toBeTruthy();
   });
 
   it('should mark as read, go back and offer to undo', async () => {
@@ -33,7 +33,7 @@ describe('Reading', () => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
 
     expect(await screen.findByText('Descartado')).toBeTruthy();
-    expect(app.item('item-abono')?.status).toBe('discarded');
+    expect(app.item('item-abono')).toBeUndefined();
     app.expire(app.toast!.id);
     await waitFor(() => expect(screen.queryByText('Descartado')).toBeNull());
   });
@@ -85,15 +85,14 @@ describe('Reading', () => {
 
     await fireEvent.click(await screen.findByRole('button', { name: /Clasificar:/ }));
     const sheet = await screen.findByRole('dialog', { name: /Clasificar:/ });
-    const input = within(sheet).getByRole('combobox');
-    await fireEvent.focus(input);
-    await fireEvent.input(input, { target: { value: 'ce' } });
-    await within(sheet).findByRole('option', { name: /cena/ });
-    await fireEvent.keyDown(input, { key: 'Enter' });
+    const star = within(sheet).getByRole('button', { name: 'Importante' });
+    expect(star.getAttribute('aria-pressed')).toBe('true');
 
-    await waitFor(() => expect(app.item('item-despensa')?.tags).toEqual(['despensa', 'cena']));
-    await fireEvent.click(within(sheet).getByRole('button', { name: /Quitar despensa/ }));
-    await waitFor(() => expect(app.item('item-despensa')?.tags).toEqual(['cena']));
+    await fireEvent.click(star);
+
+    await waitFor(() => expect(app.item('item-despensa')?.starred).toBe(false));
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Importante' }));
+    await waitFor(() => expect(app.item('item-despensa')?.starred).toBe(true));
   });
 
   it('should say when the item no longer exists', async () => {

@@ -23,19 +23,16 @@ describe('Popup', () => {
     expect(screen.getByText('lacocinaordenada.es')).toBeTruthy();
     const classify = vi.spyOn(service, 'classify');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Alta' }));
+    const star = screen.getByRole('button', { name: 'Importante' });
+    await fireEvent.click(star);
     await fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'cat-casa' } });
-    const tags = screen.getByRole('combobox', { name: 'Etiquetas' });
-    await fireEvent.focus(tags);
-    await fireEvent.input(tags, { target: { value: 'or' } });
-    expect(await screen.findByRole('option', { name: /orden/ })).toBeTruthy();
-    await fireEvent.keyDown(tags, { key: 'Enter' });
 
-    expect(classify).toHaveBeenCalledWith('item-1', { priority: 'high' });
+    expect(classify).toHaveBeenCalledWith('item-1', { starred: true });
     expect(classify).toHaveBeenCalledWith('item-1', { categoryId: 'cat-casa' });
-    expect(classify).toHaveBeenCalledWith('item-1', { tags: ['orden'] });
-    await fireEvent.click(screen.getByRole('button', { name: /Quitar orden/ }));
-    expect(classify).toHaveBeenLastCalledWith('item-1', { tags: [] });
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('combobox', { name: 'Etiquetas' })).toBeNull();
+    await fireEvent.click(star);
+    expect(classify).toHaveBeenLastCalledWith('item-1', { starred: false });
     await fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: '' } });
     expect(classify).toHaveBeenLastCalledWith('item-1', { categoryId: null });
   });

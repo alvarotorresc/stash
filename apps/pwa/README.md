@@ -92,9 +92,9 @@ on the phone is what settles it.
   screen, and revoked when the image changes, the item is deleted or the session ends; there is
   no image request to a third party, so `connect-src` stays `'self'`. Without a thumbnail the row
   keeps its color tone.
-- Under Leídos and Descartados items are ordered by when their state last changed
-  (`statusChangedAt`), newest first; an item that never recorded a change falls back to its saved
-  date.
+- Under Leídos items are ordered by when they were marked read (`readAt`), newest first; an item
+  without a read date falls back to its saved date. Descartar deletes the item, and Deshacer
+  brings it back.
 - Export includes each thumbnail as `{ type, base64 }`, or `null`.
 
 ### Debugging

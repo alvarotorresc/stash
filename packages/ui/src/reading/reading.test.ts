@@ -30,12 +30,11 @@ describe('ReadingView', () => {
     const props = view({
       link: { label: 'Abrir original', href: 'https://example.com/a' },
       category: 'Casa',
-      priority: 'high',
-      tags: ['despensa'],
+      starred: true,
     });
 
     expect(screen.getByRole('link', { name: 'Abrir original' })).toBeTruthy();
-    const classify = screen.getByRole('button', { name: 'Clasificar: Casa Alta despensa' });
+    const classify = screen.getByRole('button', { name: 'Clasificar: Casa Importante' });
     await fireEvent.click(classify);
     await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Marcar leído' }));
@@ -45,6 +44,18 @@ describe('ReadingView', () => {
     expect(props.ondiscard).toHaveBeenCalledOnce();
     expect(props.onmarkread).toHaveBeenCalledOnce();
     expect(props.onback).toHaveBeenCalledOnce();
+  });
+
+  it('should offer to mark unread once it is read', async () => {
+    const onmarkunread = vi.fn();
+    view({ read: true, onmarkunread });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Marcar sin leer' }));
+
+    expect({
+      onmarkunread: onmarkunread.mock.calls.length,
+      markRead: screen.queryByRole('button', { name: 'Marcar leído' }),
+    }).toEqual({ onmarkunread: 1, markRead: null });
   });
 
   it('should invite to classify when nothing is set', () => {

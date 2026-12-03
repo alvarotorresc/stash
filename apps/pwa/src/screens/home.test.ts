@@ -3,28 +3,29 @@ import { describe, expect, it } from 'vitest';
 import { NOW, renderApp } from '../test-utils';
 
 describe('Home', () => {
-  it('should list pending items by priority with the unsorted strip first', async () => {
+  it('should list pending items, important ones first, with the unsorted strip first', async () => {
     await renderApp();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Pendientes' })).toBeTruthy();
     const strip = screen.getByRole('region', { name: /Sin clasificar \(2\)/ });
     expect(within(strip).getByText(/Vía Verde del Aceite/)).toBeTruthy();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings.join('|')).toMatch(/Alta.*\|.*Media.*\|.*Baja/);
+    expect(headings.join('|')).toMatch(/Importantes.*\|.*Resto/);
     expect(screen.getByText('9 por leer')).toBeTruthy();
   });
 
-  it('should put higher categories first inside a priority', async () => {
+  it('should put higher categories first inside a group', async () => {
     await renderApp();
 
-    const media = screen.getByRole('list', { name: 'Media' });
-    const titles = within(media)
+    const rest = screen.getByRole('list', { name: 'Resto' });
+    const titles = within(rest)
       .getAllByRole('button')
       .map((button) => button.textContent ?? '');
-    // Trabajo, Recetas, Madrid: the order of the categories.
-    expect(titles[0]).toMatch(/VS Code/);
-    expect(titles[1]).toMatch(/calabaza/);
-    expect(titles[2]).toMatch(/Madrid para 2027/);
+    // Trabajo (two items), Recetas, Madrid: the order of the categories.
+    expect(titles[0]).toMatch(/VS Code|Hilo con las extensiones/);
+    expect(titles[1]).toMatch(/VS Code|Hilo con las extensiones/);
+    expect(titles[2]).toMatch(/calabaza/);
+    expect(titles[3]).toMatch(/Madrid para 2027|Gran Vía/);
   });
 
   it('should open the classify sheet with the first unsorted item', async () => {
@@ -33,10 +34,10 @@ describe('Home', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Clasificar' }));
 
     const sheet = await screen.findByRole('dialog', { name: /Clasificar: Vía Verde/ });
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Alta' }));
+    await fireEvent.click(within(sheet).getByRole('button', { name: 'Importante' }));
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Casa' }));
     await waitFor(() => expect(app.item('item-via-verde')?.categoryId).toBe('cat-casa'));
-    expect(app.item('item-via-verde')?.priority).toBe('high');
+    await waitFor(() => expect(app.item('item-via-verde')?.starred).toBe(true));
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }));
     expect(app.sheet).toBeNull();
   });
@@ -61,7 +62,7 @@ describe('Home', () => {
   it('should say how to fill it when nothing is pending', async () => {
     const { service } = await renderApp();
     const items = await service.listItems();
-    for (const item of items) await service.setStatus(item.id, 'read');
+    for (const item of items) await service.setRead(item.id, true);
 
     expect(await screen.findByText('Lo tienes todo leído')).toBeTruthy();
     expect(screen.getByText('Nada por leer')).toBeTruthy();
@@ -112,13 +113,13 @@ describe('Home', () => {
 describe('Home tabs', () => {
   const tab = (name: string) => screen.getByRole('tab', { name });
 
-  it('should show the three tabs with Pendientes selected', async () => {
+  it('should show the two tabs with Pendientes selected', async () => {
     await renderApp();
 
     expect(screen.getByRole('tablist', { name: 'Estado' })).toBeTruthy();
     expect(tab('Pendientes').getAttribute('aria-selected')).toBe('true');
     expect(tab('Leídos').getAttribute('aria-selected')).toBe('false');
-    expect(tab('Descartados').getAttribute('aria-selected')).toBe('false');
+    expect(screen.queryByRole('tab', { name: 'Descartados' })).toBeNull();
     expect(screen.getByRole('tabpanel')).toBeTruthy();
   });
 
@@ -132,21 +133,11 @@ describe('Home tabs', () => {
     expect(screen.queryByRole('button', { name: /organizar la despensa/ })).toBeNull();
   });
 
-  it('should list discarded items under Descartados', async () => {
-    const { service } = await renderApp();
-    await service.setStatus('item-abono', 'discarded');
-
-    await fireEvent.click(tab('Descartados'));
-
-    expect(await screen.findByRole('button', { name: /abono transporte/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Pan de masa madre/ })).toBeNull();
-  });
-
   it('should order read items by when they were marked, newest first, not by when they were saved', async () => {
     let clock = NOW;
     const { service } = await renderApp('#/', { now: () => (clock += 60_000) });
-    await service.setStatus('item-calabaza', 'read'); // saved 4h ago, closed first
-    await service.setStatus('item-despensa', 'read'); // saved 20h ago, closed last
+    await service.setRead('item-calabaza', true); // saved 4h ago, read first
+    await service.setRead('item-despensa', true); // saved 20h ago, read last
 
     await fireEvent.click(tab('Leídos'));
 
@@ -158,27 +149,10 @@ describe('Home tabs', () => {
     expect(titles[2]).toMatch(/Pan de masa madre/);
   });
 
-  it('should order discarded items by when they were discarded, too', async () => {
-    let clock = NOW;
-    const { service } = await renderApp('#/', { now: () => (clock += 60_000) });
-    await service.setStatus('item-abono', 'discarded'); // saved 30h ago
-    await service.setStatus('item-cola', 'discarded'); // saved 30 minutes ago
-    await service.setStatus('item-vscode', 'discarded'); // saved 26h ago, discarded last
-
-    await fireEvent.click(tab('Descartados'));
-
-    const titles = (
-      await screen.findAllByRole('button', { name: /abono|VS Code|mercadillos/i })
-    ).map((button) => button.textContent ?? '');
-    expect(titles[0]).toMatch(/VS Code/);
-    expect(titles[1]).toMatch(/mercadillos/);
-    expect(titles[2]).toMatch(/abono/);
-  });
-
-  it('should fall back to the saved date for an item that never recorded a change', async () => {
+  it('should fall back to the saved date for an item without a read date', async () => {
     const { service, app } = await renderApp();
-    expect(app.item('item-pan')?.statusChangedAt).not.toBeNull();
-    await service.setStatus('item-despensa', 'read');
+    expect(app.item('item-pan')?.readAt).not.toBeNull();
+    await service.setRead('item-despensa', true);
 
     await fireEvent.click(tab('Leídos'));
     await screen.findByRole('button', { name: /despensa/ });
@@ -198,17 +172,9 @@ describe('Home tabs', () => {
     expect(screen.getByText('9 por leer')).toBeTruthy();
   });
 
-  it('should say nothing was discarded when Descartados is empty', async () => {
-    await renderApp();
-
-    await fireEvent.click(tab('Descartados'));
-
-    expect(screen.getByText('No has descartado nada')).toBeTruthy();
-  });
-
   it('should say nothing was read when Leídos is empty', async () => {
     const { service } = await renderApp();
-    await service.setStatus('item-pan', 'pending');
+    await service.setRead('item-pan', false);
 
     await fireEvent.click(tab('Leídos'));
 
@@ -229,35 +195,35 @@ describe('Home tabs', () => {
     await fireEvent.click(tab('Leídos'));
 
     await fireEvent.click(screen.getByRole('button', { name: /Pan de masa madre/ }));
-    await screen.findByRole('button', { name: 'Volver a pendientes' });
+    await screen.findByRole('button', { name: 'Marcar sin leer' });
     app.router.back();
 
     expect(await screen.findByRole('tab', { name: 'Leídos' })).toBeTruthy();
     expect(tab('Leídos').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('should send a read item back to pending with undo', async () => {
+  it('should mark a read item unread with undo', async () => {
     const { app } = await renderApp();
     await fireEvent.click(tab('Leídos'));
     await fireEvent.click(screen.getByRole('button', { name: /Pan de masa madre/ }));
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Volver a pendientes' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Marcar sin leer' }));
 
-    await waitFor(() => expect(app.item('item-pan')?.status).toBe('pending'));
-    expect(await screen.findByText('Vuelto a pendientes')).toBeTruthy();
+    await waitFor(() => expect(app.item('item-pan')?.read).toBe(false));
+    expect(await screen.findByText('Marcado sin leer')).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
-    await waitFor(() => expect(app.item('item-pan')?.status).toBe('read'));
+    await waitFor(() => expect(app.item('item-pan')?.read).toBe(true));
   });
 
-  it('should offer to mark read a discarded item', async () => {
-    const { app, service } = await renderApp();
-    await service.setStatus('item-abono', 'discarded');
-    await fireEvent.click(tab('Descartados'));
-    await fireEvent.click(await screen.findByRole('button', { name: /abono transporte/ }));
+  it('should discard an item by deleting it, with undo', async () => {
+    const { app } = await renderApp();
+    await fireEvent.click(screen.getByRole('button', { name: /abono transporte/ }));
 
-    expect(await screen.findByRole('button', { name: 'Volver a pendientes' })).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: 'Marcar leído' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
 
-    await waitFor(() => expect(app.item('item-abono')?.status).toBe('read'));
+    await waitFor(() => expect(app.item('item-abono')).toBeUndefined());
+    expect(await screen.findByText('Descartado')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
+    await waitFor(() => expect(app.item('item-abono')).toBeDefined());
   });
 });

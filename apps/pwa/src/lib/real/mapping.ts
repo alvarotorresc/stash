@@ -2,10 +2,10 @@
  * From the synced model (`ItemView`) to what the screens show. Pure functions: the
  * real service passes in what they need, such as the thumbnail URL.
  */
-import type { CategoryView, ItemFilters, ItemView, TagView } from '@stash/core/sync';
+import type { CategoryView, ItemFilters, ItemView } from '@stash/core/sync';
 import { sanitizeStoredHtml } from '@stash/reader';
 import type { SanitizedHtml, Tone } from '@stash/ui';
-import type { Category, Item, ItemContent, ItemDetail, SearchFilters, TagInfo } from '../service';
+import type { Category, Item, ItemContent, ItemDetail, SearchFilters } from '../service';
 
 const WORDS_PER_MINUTE = 200;
 
@@ -54,12 +54,13 @@ export function toItem(view: ItemView, thumbnail?: string): Item {
     title: view.title,
     source: view.source,
     origin: originOf(view),
-    priority: view.priority,
+    type: view.type,
+    starred: view.starred,
     categoryId: view.categoryId,
-    tags: view.tags.map((tag) => tag.name),
-    status: view.status,
+    note: view.note,
+    read: view.read,
     savedAt: view.savedAt,
-    statusChangedAt: view.statusChangedAt,
+    readAt: view.readAt,
     queued: view.queued,
     thumbnail: thumbnail ? { src: thumbnail, tone: toneOf(view.id) } : { tone: toneOf(view.id) },
   };
@@ -162,17 +163,13 @@ export function toCategory(view: CategoryView): Category {
   return { id: view.id, name: view.name, count: view.count };
 }
 
-export function toTag(view: TagView): TagInfo {
-  return { name: view.name, count: view.count };
-}
-
 /** The screen's filters in the sync client's terms ("none" is no category). */
 export function toFilters(filters: SearchFilters): ItemFilters {
   return {
     query: filters.query,
-    status: filters.status,
+    read: filters.read,
+    starred: filters.starred,
     source: filters.source,
     categoryId: filters.category === 'none' ? null : filters.category,
-    priority: filters.priority,
   };
 }

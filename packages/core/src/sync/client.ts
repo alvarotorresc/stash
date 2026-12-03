@@ -9,25 +9,26 @@
  */
 import { fromBase64Url, toBase64Url } from '../crypto/encoding';
 import type { DataKey } from '../crypto/records';
-import { isPriority, type Priority } from '../priority';
 import { createIndexedDbRecordCache, type CachedRecord, type RecordCache } from './cache';
-import { fitItem, openRecord, sealRecord } from './codec';
+import { fitItem, openRecord, sealRecord, type StoredRecord } from './codec';
 import { SyncError, type SyncErrorCode } from './errors';
+import { migrateItem, type LegacyItem } from './legacy';
 import {
+  CATEGORY_VIEWS,
   categoryName,
+  customTitle,
+  detectItemType,
   detectSource,
   httpUrl,
   itemTitle,
-  tagKey,
-  tagName,
+  noteText,
   type Category,
+  type CategoryViewMode,
   type Item,
   type ItemContent,
   type ItemPreview,
-  type ItemStatus,
   type RecordValue,
   type Source,
-  type Tag,
   type Thumbnail,
 } from './model';
 import {
@@ -64,19 +65,31 @@ export interface SaveLinkInput {
   readonly content?: ItemContent | null;
   readonly thumbnail?: Thumbnail | null;
   readonly categoryId?: string | null;
-  readonly priority?: Priority | null;
-  /** Tag names; existing tags are reused ignoring case, new ones are created. */
-  readonly tags?: readonly string[];
+  /** The title to show instead of the page's. */
+  readonly title?: string | null;
+  readonly starred?: boolean;
 }
 
 /** The item a save ended in; `alreadySaved` when that link was already in Stash and nothing was created. */
 export type SavedLink = ItemView & { readonly alreadySaved: boolean };
 
 export interface Classification {
+  /** A category or subcategory id; null moves the item to the inbox. */
   readonly categoryId?: string | null;
-  readonly priority?: Priority | null;
-  /** The item's full list of tag names. */
-  readonly tags?: readonly string[];
+  readonly starred?: boolean;
+}
+
+/** What the user can edit of an item by hand. */
+export interface ItemEdit {
+  /** The title to show instead of the page's; null or empty goes back to the page's. */
+  readonly title?: string | null;
+  readonly note?: string;
+}
+
+export interface CategoryOptions {
+  /** A top-level category to hang this one from; null or missing makes it top-level. */
+  readonly parentId?: string | null;
+  readonly view?: CategoryViewMode;
 }
 
 /** What reading a link produced, to store once it has been extracted. */
@@ -90,13 +103,23 @@ export interface ReadResult {
 }
 
 export interface CategoryView extends Category {
-  /** Items in this category. */
+  /** Items directly in this category (the ones in its subcategories are not counted). */
   readonly count: number;
 }
 
-export interface TagView extends Tag {
-  /** Items that use the tag. */
-  readonly count: number;
+/** An item saved before the update that was discarded: it is deleted only on confirmation. */
+export interface DiscardedItem extends ItemView {
+  /** Names of the tags it had, which are no longer anywhere else. */
+  readonly tagNames: readonly string[];
+}
+
+export interface MigrationSummary {
+  /** Items written again in the current format. */
+  readonly migrated: number;
+  /** Legacy tag records deleted. */
+  readonly tagsDeleted: number;
+  /** Discarded items still waiting for `deleteDiscarded`. */
+  readonly discarded: readonly DiscardedItem[];
 }
 
 export interface SyncSummary {
@@ -133,26 +156,45 @@ export interface SyncClient {
   /** Stores what reading the link produced (preview, content, thumbnail). */
   setReadResult(id: string, result: ReadResult): Promise<void>;
   classify(id: string, change: Classification): Promise<void>;
-  /** Marks read, discarded or pending; the returned undo restores the previous status. */
-  setStatus(id: string, status: ItemStatus): Promise<Undo>;
+  /** Edits the title or the note. */
+  editItem(id: string, edit: ItemEdit): Promise<void>;
+  /** Marks read or unread; the returned undo restores the previous mark. */
+  setRead(id: string, read: boolean): Promise<Undo>;
   /** Deletes the item; the returned undo brings it back. */
   deleteItem(id: string): Promise<Undo>;
 
   /** Categories in order of importance. */
   listCategories(): CategoryView[];
-  createCategory(name: string): Promise<Category>;
+  /**
+   * Creates a category, or a subcategory when `parentId` is given. There is a single level: the
+   * parent must be a top-level category.
+   */
+  createCategory(name: string, options?: CategoryOptions): Promise<Category>;
   renameCategory(id: string, name: string): Promise<void>;
-  /** Deletes the category; its items stay, unclassified. */
+  setCategoryView(id: string, view: CategoryViewMode): Promise<void>;
+  /**
+   * Moves a category under a top-level one, or back to the top level with null. A category that
+   * has subcategories cannot become a subcategory.
+   */
+  moveCategory(id: string, parentId: string | null): Promise<void>;
+  /**
+   * Deletes the category and its subcategories; their items go to the inbox, none is deleted.
+   */
   deleteCategory(id: string): Promise<void>;
-  /** New order of importance: every category id, most important first. */
+  /** New order among siblings: every category id of one level, most important first. */
   reorderCategories(ids: readonly string[]): Promise<void>;
 
-  /** Tags, most used first. */
-  listTags(): TagView[];
-  /** Renames a tag; if another tag already has the name, the two are merged. */
-  renameTag(id: string, name: string): Promise<void>;
-  /** Deletes a tag and removes it from every item. */
-  deleteTag(id: string): Promise<void>;
+  /**
+   * Writes the items and categories of older versions again in the current format, in place. Call
+   * it once a sync has pulled everything (tags may arrive after the items that use them). It is
+   * safe to repeat: with nothing left to migrate it writes nothing. Discarded items are not
+   * touched; they come back in `discarded` until `deleteDiscarded` removes them.
+   */
+  migrate(): Promise<MigrationSummary>;
+  /** Items discarded in an older version, not yet deleted. */
+  listDiscarded(): DiscardedItem[];
+  /** Deletes the discarded items, and the legacy tags that no item still to migrate needs. */
+  deleteDiscarded(): Promise<number>;
 
   /** Records saved offline that have not been uploaded yet. */
   pendingUploads(): number;
@@ -173,11 +215,13 @@ function sameLink(item: Item, key: string): boolean {
 interface ValueOf {
   item: Item;
   category: Category;
-  tag: Tag;
 }
 
 interface Entry {
-  readonly record: RecordValue;
+  /** What the blob held. A legacy tag is only here until the migration deletes it. */
+  readonly record: StoredRecord;
+  /** For an item read from an older format: what must still be migrated. */
+  readonly legacy: LegacyItem | null;
   /** Server version, or null while it only exists in the queue. */
   readonly version: number | null;
   readonly queued: boolean;
@@ -292,10 +336,12 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
 
   // Reading the decrypted copy.
 
-  function valuesOf<K extends RecordKind>(kind: K): ValueOf[K][] {
+  /** Items or categories, without the items discarded in an older version. */
+  function valuesOf<K extends keyof ValueOf>(kind: K): ValueOf[K][] {
     const values: ValueOf[K][] = [];
-    for (const { record } of entries.values()) {
-      if (record.kind === kind) values.push(record.value as ValueOf[K]);
+    for (const { record, legacy } of entries.values()) {
+      if (record.kind === kind && legacy?.discarded !== true)
+        values.push(record.value as ValueOf[K]);
     }
     return values;
   }
@@ -305,39 +351,39 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     return entry?.record.kind === 'category' ? entry.record.value : null;
   }
 
-  function tag(id: string): Tag | null {
-    const entry = entries.get(id);
-    return entry?.record.kind === 'tag' ? entry.record.value : null;
+  /** The top-level category a category hangs from; null when it is top-level or its parent is gone. */
+  function parentOf(value: Category): string | null {
+    const parent = category(value.parentId);
+    return parent !== null && parent.parentId === null && parent.id !== value.id ? parent.id : null;
   }
 
   function view(item: Item, queued: boolean): ItemView {
     const resolved = category(item.categoryId);
-    const tags = item.tagIds.map(tag).filter((value): value is Tag => value !== null);
     return {
       ...item,
       categoryId: resolved?.id ?? null,
-      tagIds: tags.map(({ id }) => id),
       title: itemTitle(item),
       category: resolved,
-      tags,
       queued,
     };
   }
 
   function listItems(): ItemView[] {
     const items: ItemView[] = [];
-    for (const { record, queued } of entries.values()) {
-      if (record.kind === 'item') items.push(view(record.value, queued));
+    for (const { record, queued, legacy } of entries.values()) {
+      if (record.kind === 'item' && legacy?.discarded !== true) {
+        items.push(view(record.value, queued));
+      }
     }
     return items.sort((a, b) => b.savedAt - a.savedAt);
   }
 
-  function requireEntry<K extends RecordKind>(
+  function requireEntry<K extends keyof ValueOf>(
     id: string,
     kind: K,
   ): { value: ValueOf[K]; queued: boolean } {
     const entry = entries.get(id);
-    if (entry === undefined || entry.record.kind !== kind) {
+    if (entry === undefined || entry.record.kind !== kind || entry.legacy?.discarded === true) {
       throw new SyncError('NOT_FOUND', `No such ${kind}`);
     }
     return {
@@ -346,23 +392,14 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     };
   }
 
-  /** Ids of the tags with these names, creating the missing ones (as records to create). */
-  function resolveTags(names: readonly string[], at: number): { ids: string[]; created: Tag[] } {
-    const byKey = new Map(valuesOf('tag').map((value) => [tagKey(value.name), value]));
-    const ids: string[] = [];
-    const created: Tag[] = [];
-    for (const raw of names) {
-      const name = tagName(raw);
-      const key = tagKey(name);
-      let found = byKey.get(key);
-      if (found === undefined) {
-        found = { id: newId(), name, createdAt: at };
-        byKey.set(key, found);
-        created.push(found);
-      }
-      if (!ids.includes(found.id)) ids.push(found.id);
+  /** The id of a top-level category to use as a parent, or an `INVALID_INPUT` error. */
+  function requireParent(parentId: string | null | undefined, self?: string): string | null {
+    if (parentId === null || parentId === undefined) return null;
+    const parent = category(parentId);
+    if (parent === null || parent.id === self || parentOf(parent) !== null) {
+      throw new SyncError('INVALID_INPUT', 'A subcategory needs a top-level category as parent');
     }
-    return { ids, created };
+    return parent.id;
   }
 
   // Loading the cache.
@@ -375,7 +412,8 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     const broken: string[] = [];
     for (const { id, kind, version, blob } of snapshot.records) {
       try {
-        loaded.set(id, { record: await openRecord(key, id, kind, blob), version, queued: false });
+        const { record, legacy } = await openRecord(key, id, kind, blob);
+        loaded.set(id, { record, legacy, version, queued: false });
       } catch {
         broken.push(id);
       }
@@ -384,11 +422,8 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     const brokenQueue: string[] = [];
     for (const { id, kind, blob, queuedAt } of snapshot.queue) {
       try {
-        loaded.set(id, {
-          record: await openRecord(key, id, kind, blob),
-          version: null,
-          queued: true,
-        });
+        const { record, legacy } = await openRecord(key, id, kind, blob);
+        loaded.set(id, { record, legacy, version: null, queued: true });
         queued.push([id, { kind, blob, queuedAt }]);
       } catch {
         brokenQueue.push(id);
@@ -525,16 +560,16 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
           }
           continue;
         }
-        let value: RecordValue;
+        let opened: Awaited<ReturnType<typeof openRecord>>;
         const blob = fromBase64Url(record.blob);
         try {
-          value = await openRecord(key, record.id, record.kind, blob);
+          opened = await openRecord(key, record.id, record.kind, blob);
         } catch {
           skipped += 1;
           continue;
         }
         if (startedAt !== epoch) return { received, skipped };
-        entries.set(record.id, { record: value, version: record.version, queued: false });
+        entries.set(record.id, { ...opened, version: record.version, queued: false });
         put.push({ id: record.id, kind: record.kind, version: record.version, blob });
       }
       cursor = page.meta.nextCursor;
@@ -579,7 +614,12 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
         const { id } = change.record.value;
         const current = entries.get(id);
         if (current?.version != null && current.version > result.version) return;
-        entries.set(id, { record: change.record, version: result.version, queued: false });
+        entries.set(id, {
+          record: change.record,
+          legacy: null,
+          version: result.version,
+          queued: false,
+        });
         put.push({ id, kind: change.record.kind, version: result.version, blob: bytes });
       });
       await cache.write({ put, remove });
@@ -604,7 +644,12 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     await cache.write({ enqueue: queued });
     for (const [index, entry] of queued.entries()) {
       queue.set(entry.id, { kind: entry.kind, blob: entry.blob, queuedAt: entry.queuedAt });
-      entries.set(entry.id, { record: records[index] as RecordValue, version: null, queued: true });
+      entries.set(entry.id, {
+        record: records[index] as RecordValue,
+        legacy: null,
+        version: null,
+        queued: true,
+      });
     }
     notify();
   }
@@ -613,12 +658,28 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     return { op: 'put', record: { kind: 'item', value: item } };
   }
 
-  /** Items that use a tag, rewritten by `rewrite`. */
-  function itemsWithTag(id: string, rewrite: (tagIds: readonly string[]) => string[]): Change[] {
-    const at = now();
-    return valuesOf('item')
-      .filter((item) => item.tagIds.includes(id))
-      .map((item) => putItem({ ...item, tagIds: rewrite(item.tagIds), updatedAt: at }));
+  function putCategory(value: Category): Change {
+    return { op: 'put', record: { kind: 'category', value } };
+  }
+
+  /** Version 1 tags, by id, with their names. */
+  function legacyTags(): Map<string, string> {
+    const tags = new Map<string, string>();
+    for (const { record } of entries.values()) {
+      if (record.kind === 'tag') tags.set(record.value.id, record.value.name);
+    }
+    return tags;
+  }
+
+  function discardedItems(): DiscardedItem[] {
+    const tags = legacyTags();
+    const discarded: DiscardedItem[] = [];
+    for (const { record, legacy, queued } of entries.values()) {
+      if (record.kind !== 'item' || legacy?.discarded !== true) continue;
+      const tagNames = legacy.tagIds.flatMap((id) => tags.get(id) ?? []);
+      discarded.push({ ...view(record.value, queued), tagNames });
+    }
+    return discarded.sort((a, b) => b.savedAt - a.savedAt);
   }
 
   return {
@@ -637,7 +698,9 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
 
     getItem(id) {
       const entry = entries.get(id);
-      return entry?.record.kind === 'item' ? view(entry.record.value, entry.queued) : null;
+      return entry?.record.kind === 'item' && entry.legacy?.discarded !== true
+        ? view(entry.record.value, entry.queued)
+        : null;
     },
 
     search(filters) {
@@ -648,35 +711,31 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
       await open();
       const url = httpUrl(input.url);
       const key = urlKey(url);
-      for (const { record, queued } of entries.values()) {
-        if (record.kind === 'item' && sameLink(record.value, key)) {
+      for (const { record, queued, legacy } of entries.values()) {
+        if (record.kind === 'item' && legacy?.discarded !== true && sameLink(record.value, key)) {
           return { ...view(record.value, queued), alreadySaved: true };
         }
       }
       const at = now();
-      const { ids, created } = resolveTags(input.tags ?? [], at);
-      if (input.priority != null && !isPriority(input.priority)) {
-        throw new SyncError('INVALID_INPUT', 'Unknown priority');
-      }
+      const source = input.source ?? detectSource(url);
       const item = fitItem({
         id: newId(),
         url,
-        source: input.source ?? detectSource(url),
+        source,
+        type: detectItemType(source, url),
         preview: input.preview ?? null,
         content: input.content ?? null,
         thumbnail: input.thumbnail ?? null,
         categoryId: category(input.categoryId ?? null)?.id ?? null,
-        tagIds: ids,
-        priority: input.priority ?? null,
-        status: 'pending',
+        customTitle: customTitle(input.title ?? null),
+        note: '',
+        starred: input.starred ?? false,
+        read: false,
+        readAt: null,
         savedAt: at,
         updatedAt: at,
-        statusChangedAt: null,
       });
-      const records: RecordValue[] = [
-        ...created.map((value): RecordValue => ({ kind: 'tag', value })),
-        { kind: 'item', value: item },
-      ];
+      const records: RecordValue[] = [{ kind: 'item', value: item }];
       let queued = !isOnline();
       if (!queued) {
         try {
@@ -693,9 +752,11 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
     async setReadResult(id, result) {
       const { value } = requireEntry(id, 'item');
       const canonicalUrl = result.canonicalUrl ?? value.canonicalUrl;
+      const source = result.source ?? value.source;
       const item = fitItem({
         ...value,
-        source: result.source ?? value.source,
+        source,
+        type: detectItemType(source, canonicalUrl ?? value.url),
         ...(canonicalUrl === undefined ? {} : { canonicalUrl }),
         preview: result.preview,
         content: result.content,
@@ -707,43 +768,37 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
 
     async classify(id, change) {
       const { value } = requireEntry(id, 'item');
-      const at = now();
-      if (change.priority != null && !isPriority(change.priority)) {
-        throw new SyncError('INVALID_INPUT', 'Unknown priority');
-      }
-      const tags = change.tags === undefined ? null : resolveTags(change.tags, at);
       const item: Item = {
         ...value,
         categoryId:
           change.categoryId === undefined
             ? value.categoryId
             : (category(change.categoryId)?.id ?? null),
-        priority: change.priority === undefined ? value.priority : change.priority,
-        tagIds: tags?.ids ?? value.tagIds,
-        updatedAt: at,
+        starred: change.starred === undefined ? value.starred : change.starred,
+        updatedAt: now(),
       };
-      await commit([
-        ...(tags?.created ?? []).map((tagValue): Change => ({
-          op: 'create',
-          record: { kind: 'tag', value: tagValue },
-        })),
-        putItem(item),
-      ]);
+      await commit([putItem(item)]);
     },
 
-    async setStatus(id, status) {
+    async editItem(id, edit) {
+      const { value } = requireEntry(id, 'item');
+      const item = fitItem({
+        ...value,
+        customTitle: edit.title === undefined ? value.customTitle : customTitle(edit.title),
+        note: edit.note === undefined ? value.note : noteText(edit.note),
+        updatedAt: now(),
+      });
+      await commit([putItem(item)]);
+    },
+
+    async setRead(id, read) {
       const { value: before } = requireEntry(id, 'item');
       const at = now();
-      await commit([putItem({ ...before, status, statusChangedAt: at, updatedAt: at })]);
+      await commit([putItem({ ...before, read, readAt: read ? at : null, updatedAt: at })]);
       return async () => {
         const current = requireEntry(id, 'item').value;
         await commit([
-          putItem({
-            ...current,
-            status: before.status,
-            statusChangedAt: before.statusChangedAt,
-            updatedAt: now(),
-          }),
+          putItem({ ...current, read: before.read, readAt: before.readAt, updatedAt: now() }),
         ]);
       };
     },
@@ -765,16 +820,28 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
       }
       return valuesOf('category')
         .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)
-        .map((value) => ({ ...value, count: counts.get(value.id) ?? 0 }));
+        .map((value) => ({
+          ...value,
+          parentId: parentOf(value),
+          count: counts.get(value.id) ?? 0,
+        }));
     },
 
-    async createCategory(name) {
+    async createCategory(name, options = {}) {
       await open();
       const at = now();
-      const orders = valuesOf('category').map(({ order }) => order);
+      const parentId = requireParent(options.parentId);
+      if (options.view !== undefined && !CATEGORY_VIEWS.includes(options.view)) {
+        throw new SyncError('INVALID_INPUT', 'Unknown view');
+      }
+      const orders = valuesOf('category')
+        .filter((value) => parentOf(value) === parentId)
+        .map(({ order }) => order);
       const value: Category = {
         id: newId(),
         name: categoryName(name),
+        parentId,
+        view: options.view ?? 'list',
         order: orders.length === 0 ? 0 : Math.max(...orders) + 1,
         createdAt: at,
         updatedAt: at,
@@ -785,82 +852,118 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
 
     async renameCategory(id, name) {
       const { value } = requireEntry(id, 'category');
-      await commit([
-        {
-          op: 'put',
-          record: {
-            kind: 'category',
-            value: { ...value, name: categoryName(name), updatedAt: now() },
-          },
-        },
-      ]);
+      await commit([putCategory({ ...value, name: categoryName(name), updatedAt: now() })]);
+    },
+
+    async setCategoryView(id, mode) {
+      const { value } = requireEntry(id, 'category');
+      if (!CATEGORY_VIEWS.includes(mode)) throw new SyncError('INVALID_INPUT', 'Unknown view');
+      await commit([putCategory({ ...value, view: mode, updatedAt: now() })]);
+    },
+
+    async moveCategory(id, parentId) {
+      const { value } = requireEntry(id, 'category');
+      const parent = requireParent(parentId, id);
+      if (parent !== null && valuesOf('category').some((other) => parentOf(other) === id)) {
+        throw new SyncError('INVALID_INPUT', 'A category with subcategories cannot become one');
+      }
+      const siblings = valuesOf('category').filter((other) => parentOf(other) === parent);
+      const order =
+        siblings.length === 0 ? 0 : Math.max(...siblings.map((other) => other.order)) + 1;
+      await commit([putCategory({ ...value, parentId: parent, order, updatedAt: now() })]);
     },
 
     async deleteCategory(id) {
       requireEntry(id, 'category');
       const at = now();
+      // Everything that hangs from it goes too, by the stored parent: a subcategory is never
+      // left behind pointing at a category that no longer exists.
+      const doomed = new Set([id]);
+      for (const other of valuesOf('category')) {
+        if (other.parentId === id) doomed.add(other.id);
+      }
       // Items first: if the connection drops halfway, nothing is left pointing nowhere.
       const items = valuesOf('item')
-        .filter((item) => item.categoryId === id)
+        .filter((item) => item.categoryId !== null && doomed.has(item.categoryId))
         .map((item) => putItem({ ...item, categoryId: null, updatedAt: at }));
-      await commit([...items, { op: 'delete', id, kind: 'category' }]);
+      const deletes = [...doomed]
+        .reverse()
+        .map((doomedId): Change => ({ op: 'delete', id: doomedId, kind: 'category' }));
+      await commit([...items, ...deletes]);
     },
 
     async reorderCategories(ids) {
       const current = valuesOf('category');
-      const known = new Set(current.map(({ id }) => id));
+      const first = ids[0] === undefined ? null : requireEntry(ids[0], 'category').value;
+      const parent = first === null ? null : parentOf(first);
+      const siblings = new Set(
+        current.filter((value) => parentOf(value) === parent).map(({ id }) => id),
+      );
       if (
-        ids.length !== known.size ||
+        ids.length !== siblings.size ||
         new Set(ids).size !== ids.length ||
-        !ids.every((id) => known.has(id))
+        !ids.every((id) => siblings.has(id))
       ) {
-        throw new SyncError('INVALID_INPUT', 'The new order must list every category once');
+        throw new SyncError(
+          'INVALID_INPUT',
+          'The new order must list every category of a level once',
+        );
       }
       const at = now();
       const changes: Change[] = [];
       ids.forEach((id, order) => {
         const value = requireEntry(id, 'category').value;
-        if (value.order !== order) {
-          changes.push({
-            op: 'put',
-            record: { kind: 'category', value: { ...value, order, updatedAt: at } },
-          });
-        }
+        if (value.order !== order) changes.push(putCategory({ ...value, order, updatedAt: at }));
       });
       if (changes.length > 0) await commit(changes);
     },
 
-    listTags() {
-      const counts = new Map<string, number>();
-      for (const item of listItems()) {
-        for (const { id } of item.tags) counts.set(id, (counts.get(id) ?? 0) + 1);
-      }
-      return valuesOf('tag')
-        .map((value) => ({ ...value, count: counts.get(value.id) ?? 0 }))
-        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    },
-
-    async renameTag(id, name) {
-      const { value } = requireEntry(id, 'tag');
-      const newName = tagName(name);
-      const target = valuesOf('tag').find(
-        (other) => other.id !== id && tagKey(other.name) === tagKey(newName),
+    async migrate() {
+      await open();
+      const tags = legacyTags();
+      const legacyItems = [...entries.values()].filter(
+        (entry) => entry.record.kind === 'item' && entry.legacy !== null && !entry.legacy.discarded,
       );
-      if (target === undefined) {
-        await commit([{ op: 'put', record: { kind: 'tag', value: { ...value, name: newName } } }]);
-        return;
+      const discarded = discardedItems();
+      // Tags a discarded item still refers to stay until it is deleted: its names are the only
+      // copy and the warning before deleting must be able to show them.
+      const kept = new Set(
+        [...entries.values()].flatMap(({ legacy }) => (legacy?.discarded ? legacy.tagIds : [])),
+      );
+      const changes: Change[] = [];
+      for (const { record, legacy } of legacyItems) {
+        if (record.kind !== 'item' || legacy === null) continue;
+        const migrated = fitItem({ ...migrateItem(record.value, legacy, tags), updatedAt: now() });
+        changes.push(putItem(migrated));
       }
-      // Merge into the tag that already has the name.
-      const merged = itemsWithTag(id, (tagIds) => [
-        ...new Set(tagIds.map((tagId) => (tagId === id ? target.id : tagId))),
-      ]);
-      await commit([...merged, { op: 'delete', id, kind: 'tag' }]);
+      const tagsToDelete = [...tags.keys()].filter((tagId) => !kept.has(tagId));
+      // Tags last: if the connection drops, the next run still finds their names.
+      for (const tagId of tagsToDelete) changes.push({ op: 'delete', id: tagId, kind: 'tag' });
+      if (changes.length > 0) await commit(changes);
+      return { migrated: legacyItems.length, tagsDeleted: tagsToDelete.length, discarded };
     },
 
-    async deleteTag(id) {
-      requireEntry(id, 'tag');
-      const items = itemsWithTag(id, (tagIds) => tagIds.filter((tagId) => tagId !== id));
-      await commit([...items, { op: 'delete', id, kind: 'tag' }]);
+    listDiscarded: discardedItems,
+
+    async deleteDiscarded() {
+      await open();
+      const doomed = discardedItems();
+      const changes: Change[] = doomed.map(({ id }): Change => ({
+        op: 'delete',
+        id,
+        kind: 'item',
+      }));
+      // Tags that an item still waiting to be migrated uses stay: `migrate` needs their names.
+      const needed = new Set(
+        [...entries.values()].flatMap(({ legacy }) =>
+          legacy !== null && !legacy.discarded ? legacy.tagIds : [],
+        ),
+      );
+      for (const tagId of legacyTags().keys()) {
+        if (!needed.has(tagId)) changes.push({ op: 'delete', id: tagId, kind: 'tag' });
+      }
+      if (changes.length > 0) await commit(changes);
+      return doomed.length;
     },
 
     pendingUploads() {

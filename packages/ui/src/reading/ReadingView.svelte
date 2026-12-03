@@ -3,7 +3,6 @@
   import Button from '../Button.svelte';
   import SubpageBar from '../SubpageBar.svelte';
   import Icon from '../icons/Icon.svelte';
-  import { PRIORITY_LABELS, type Priority } from '../types';
 
   interface Props {
     /** Short name in the bar: "X", "Reddit", "Instagram" (empty for articles). */
@@ -11,18 +10,18 @@
     /** "Abrir original" or "Abrir en X". Hidden when the content has its own button. */
     link?: { label: string; href: string };
     category?: string | null;
-    priority?: Priority | null;
-    tags?: string[];
+    starred?: boolean;
     /** Offline: reading works; marking and classifying wait for the network. */
     online?: boolean;
     onback: () => void;
     /** Opens the save sheet in classify mode. */
     onclassify: () => void;
+    /** Deletes the item; the screen that owns it offers the undo. */
     ondiscard: () => void;
     onmarkread: () => void;
-    /** Where the item is now: read and discarded ones offer to go back to pending. */
-    status?: 'pending' | 'read' | 'discarded';
-    onrestore?: () => void;
+    /** Whether the item is marked read: a read one offers to mark it unread instead. */
+    read?: boolean;
+    onmarkunread?: () => void;
     /** ArticleContent, TweetContent, RedditContent or PreviewContent. */
     children: Snippet;
   }
@@ -31,21 +30,20 @@
     barTitle = '',
     link,
     category = null,
-    priority = null,
-    tags = [],
+    starred = false,
     online = true,
     onback,
     onclassify,
     ondiscard,
     onmarkread,
-    status = 'pending',
-    onrestore,
+    read = false,
+    onmarkunread,
     children,
   }: Props = $props();
 
   const uid = $props.id();
   const offlineId = `offline-${uid}`;
-  const unclassified = $derived(!category && !priority && tags.length === 0);
+  const unclassified = $derived(!category && !starred);
 </script>
 
 <div class="screen">
@@ -60,8 +58,7 @@
         <span class="chip"><Icon name="add" size={16} />Sin clasificar</span>
       {/if}
       {#if category}<span class="chip on">{category}</span>{/if}
-      {#if priority}<span class="chip">{PRIORITY_LABELS[priority]}</span>{/if}
-      {#each tags as tag (tag)}<span class="tag">{tag}</span>{/each}
+      {#if starred}<span class="chip"><Icon name="star" size={16} filled />Importante</span>{/if}
     </button>
   {:else}
     <p class="props offline" id={offlineId}>
@@ -70,20 +67,12 @@
     </p>
   {/if}
   <div class="bottom">
-    {#if status === 'discarded'}
-      <Button
-        unavailable={!online}
-        aria-describedby={online ? undefined : offlineId}
-        onclick={onmarkread}>Marcar leído</Button
-      >
-    {:else}
-      <Button
-        unavailable={!online}
-        aria-describedby={online ? undefined : offlineId}
-        onclick={ondiscard}>Descartar</Button
-      >
-    {/if}
-    {#if status === 'pending'}
+    <Button
+      unavailable={!online}
+      aria-describedby={online ? undefined : offlineId}
+      onclick={ondiscard}>Descartar</Button
+    >
+    {#if !read}
       <Button
         variant="primary"
         unavailable={!online}
@@ -95,7 +84,7 @@
         variant="primary"
         unavailable={!online}
         aria-describedby={online ? undefined : offlineId}
-        onclick={onrestore}>Volver a pendientes</Button
+        onclick={onmarkunread}>Marcar sin leer</Button
       >
     {/if}
   </div>
@@ -159,12 +148,6 @@
     border-color: var(--accent);
     background: var(--accent-soft);
     font-weight: 600;
-  }
-  .tag {
-    padding: 2px 8px;
-    border-radius: var(--radius-chip);
-    background: var(--accent-soft);
-    font-size: 14px;
   }
   .bottom {
     display: flex;

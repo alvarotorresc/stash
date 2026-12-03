@@ -47,8 +47,8 @@
     if (await app.markRead(id)) back();
   }
 
-  async function restore() {
-    if (await app.restore(id)) back();
+  async function markUnread() {
+    if (await app.markUnread(id)) back();
   }
 
   async function discard() {
@@ -68,15 +68,14 @@
     barTitle={item.source === 'web' ? '' : source}
     link={barLink}
     category={app.categoryName(item.categoryId) ?? null}
-    priority={item.priority}
-    tags={item.tags}
+    starred={item.starred}
     online={app.online}
     onback={back}
     onclassify={() => app.openSheet({ variant: 'classify', itemId: id })}
     ondiscard={discard}
     onmarkread={markRead}
-    status={item.status}
-    onrestore={restore}
+    read={item.read}
+    onmarkunread={markUnread}
   >
     {#if content?.kind === 'article'}
       <ArticleContent

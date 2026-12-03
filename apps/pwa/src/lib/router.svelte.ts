@@ -9,7 +9,6 @@ export type Route =
   | { name: 'categories' }
   | { name: 'item'; id: string }
   | { name: 'settings' }
-  | { name: 'tags' }
   | { name: 'login' }
   | { name: 'register' }
   | { name: 'recover' };
@@ -20,7 +19,6 @@ const STATIC: Record<string, Route> = {
   '/buscar': { name: 'search' },
   '/categorias': { name: 'categories' },
   '/ajustes': { name: 'settings' },
-  '/ajustes/etiquetas': { name: 'tags' },
   '/entrar': { name: 'login' },
   '/crear-cuenta': { name: 'register' },
   '/recuperar': { name: 'recover' },
