@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Highlight from './Highlight.svelte';
   import Icon from './icons/Icon.svelte';
   import type { IconName } from './icons/icons';
   import { KIND_LABELS, type SavedKind, type SavedStatus } from './types';
@@ -29,6 +30,10 @@
     /** Opens the original outside the app: the thumbnail or photo. */
     onopenoriginal?: () => void;
     ontoggleseen: (seen: boolean) => void;
+    /** The seen mark cannot be changed now (for example, offline). Stays focusable; ignores presses. */
+    markUnavailable?: boolean;
+    /** Words to show in bold in the title and the description, for example the search. */
+    highlight?: string;
     /** Retry reading an unreadable link. */
     onretry?: () => void;
     /** Extra content under the text, for example a place button. */
@@ -50,6 +55,8 @@
     onopen,
     onopenoriginal,
     ontoggleseen,
+    markUnavailable = false,
+    highlight = '',
     onretry,
     footer,
   }: Props = $props();
@@ -85,8 +92,11 @@
     type="button"
     class="mark"
     aria-pressed={seen}
+    aria-disabled={markUnavailable || undefined}
     aria-label="Visto: {title}"
-    onclick={() => ontoggleseen(!seen)}
+    onclick={() => {
+      if (!markUnavailable) ontoggleseen(!seen);
+    }}
   >
     <Icon name={seen ? 'check_circle' : 'circle'} size={variant === 'grid' ? 22 : 26} />
   </button>
@@ -117,7 +127,11 @@
     </div>
     <div class="text">
       <i class="dot" aria-hidden="true"></i>
-      <h3 class="title"><button type="button" class="open" onclick={onopen}>{title}</button></h3>
+      <h3 class="title">
+        <button type="button" class="open" onclick={onopen}
+          ><Highlight text={title} query={highlight} /></button
+        >
+      </h3>
     </div>
     <p class="origin">{source}</p>
     {#if status === 'unreadable' && onretry}
@@ -154,8 +168,12 @@
             </span>
           {/if}
         </div>
-        <h3 class="title"><button type="button" class="open" onclick={onopen}>{title}</button></h3>
-        {#if description}<p class="desc">{description}</p>{/if}
+        <h3 class="title">
+          <button type="button" class="open" onclick={onopen}
+            ><Highlight text={title} query={highlight} /></button
+          >
+        </h3>
+        {#if description}<p class="desc"><Highlight text={description} query={highlight} /></p>{/if}
         {#if status === 'unreadable' && onretry}
           <button type="button" class="retry" onclick={onretry}>Reintentar lectura</button>
         {/if}
@@ -186,6 +204,25 @@
   }
   .unseen .dot {
     background: var(--unseen);
+  }
+  /* Seen and unseen change state in place: colour and opacity only, no movement. */
+  .dot,
+  .list .inner,
+  .grid,
+  .title,
+  .mark,
+  img,
+  .letter {
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out),
+      filter var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+  .mark[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
   .title {
     margin: 0;
@@ -230,12 +267,11 @@
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
-    transition: transform var(--dur-press) var(--ease-out);
   }
   .seen .mark {
     color: var(--muted);
   }
-  .mark:active {
+  .mark:active:not([aria-disabled='true']) {
     transform: scale(0.92);
   }
   .retry {
