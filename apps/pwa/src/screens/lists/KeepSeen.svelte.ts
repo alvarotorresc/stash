@@ -10,7 +10,9 @@ import { newlySeen } from './filters';
 export class KeepSeen {
   readonly kept = new SvelteSet<string>();
   #key = '';
-  #unseen = new SvelteSet<string>();
+  // Not reactive on purpose: `update` runs in an effect, and reading what it writes would loop.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  #unseen = new Set<string>();
 
   update(key: string, unseen: boolean, base: readonly Item[]) {
     if (key !== this.#key || !unseen) {

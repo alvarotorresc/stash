@@ -317,7 +317,7 @@ describe('Without a connection', () => {
     const mark = screen.getByRole('button', { name: `Visto: ${TARTA}` });
 
     expect(mark.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText(/Para cambiar algo hace falta red/)).toBeTruthy();
+    expect(screen.getByText('Sin conexión')).toBeTruthy();
     await fireEvent.click(mark);
     expect(app.item('item-tarta')?.read).toBe(false);
   });
