@@ -1,6 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setFeedbackSettings, unlockFeedback } from '../lib/feedback';
 import { renderApp } from '../test-utils';
+
+vi.mock('../lib/feedback', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/feedback')>()),
+  unlockFeedback: vi.fn(),
+}));
 
 describe('Settings', () => {
   it('should show the account and how long the device remembers it', async () => {
@@ -94,5 +100,52 @@ describe('Settings', () => {
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Borrar cuenta' }));
 
     expect(await within(dialog).findByText(/Comprueba la conexión/)).toBeTruthy();
+  });
+});
+
+describe('Settings sound and vibration switches', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setFeedbackSettings({ sounds: false, vibration: true });
+    vi.mocked(unlockFeedback).mockClear();
+  });
+
+  it('should start with sounds off and vibration on', async () => {
+    await renderApp('#/ajustes');
+    expect((screen.getByRole('checkbox', { name: 'Sonidos' }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect((screen.getByRole('checkbox', { name: 'Vibración' }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
+  it('should save each switch on this device', async () => {
+    await renderApp('#/ajustes');
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Sonidos' }));
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Vibración' }));
+    expect(JSON.parse(localStorage.getItem('stash.feedback') ?? '{}')).toEqual({
+      sounds: true,
+      vibration: false,
+    });
+  });
+
+  it('should allow the audio when sounds are switched on, and not when off', async () => {
+    await renderApp('#/ajustes');
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Sonidos' }));
+    expect(unlockFeedback).toHaveBeenCalledOnce();
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Sonidos' }));
+    expect(unlockFeedback).toHaveBeenCalledOnce();
+  });
+
+  it('should keep the saved choice when the screen opens again', async () => {
+    setFeedbackSettings({ sounds: true, vibration: false });
+    await renderApp('#/ajustes');
+    expect((screen.getByRole('checkbox', { name: 'Sonidos' }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect((screen.getByRole('checkbox', { name: 'Vibración' }) as HTMLInputElement).checked).toBe(
+      false,
+    );
   });
 });
