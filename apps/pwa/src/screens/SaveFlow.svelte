@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte';
   import type { SheetState } from '../lib/app.svelte';
-  import PlaceSheet from './save/PlaceSheet.svelte';
+  import PlaceSheet from './shared/PlaceSheet.svelte';
   import ShareSheet from './save/ShareSheet.svelte';
 
   const app = useApp();
@@ -14,12 +14,15 @@
   });
 </script>
 
-{#if last}
+{#if last && last.variant !== 'place'}
   {#key last}
-    {#if last.variant === 'place'}
-      <PlaceSheet sheet={last} open={app.sheet !== null} />
-    {:else}
-      <ShareSheet sheet={last} open={app.sheet !== null} />
-    {/if}
+    <ShareSheet sheet={last} open={app.sheet !== null} />
   {/key}
 {/if}
+
+<PlaceSheet
+  itemId={app.sheet?.variant === 'place' ? app.sheet.itemId : null}
+  onclose={() => app.closeSheet()}
+  onplaced={() => app.closeSheet()}
+  allowInbox
+/>

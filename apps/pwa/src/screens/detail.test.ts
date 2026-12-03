@@ -437,27 +437,16 @@ describe('Place sheet from the detail', () => {
     return { ...result, sheet: await screen.findByRole('dialog', { name: 'Colocar guardado' }) };
   }
 
-  it('should create a category and place the item in it', async () => {
+  it('should create a subcategory in a category and place the item in it', async () => {
     const { app, sheet } = await openSheet();
 
-    await fireEvent.input(within(sheet).getByLabelText('Nueva categoría'), {
-      target: { value: 'Lecturas' },
-    });
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Crear y colocar' }));
-
-    await waitFor(() =>
-      expect(app.categoryName(app.item('item-via-verde')?.categoryId ?? null)).toBe('Lecturas'),
+    await fireEvent.click(
+      within(within(sheet).getByRole('region', { name: 'Recetas' })).getByRole('button', {
+        name: /Nueva/,
+      }),
     );
-  });
-
-  it('should create a subcategory and place the item in it', async () => {
-    const { app, sheet } = await openSheet();
-
-    await fireEvent.input(within(sheet).getByLabelText('Nueva categoría'), {
+    await fireEvent.input(within(sheet).getByLabelText('Nueva subcategoría en Recetas'), {
       target: { value: 'Sopas' },
-    });
-    await fireEvent.change(within(sheet).getByLabelText('Dentro de'), {
-      target: { value: 'cat-recetas' },
     });
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Crear y colocar' }));
 
@@ -471,24 +460,33 @@ describe('Place sheet from the detail', () => {
   it('should ignore an empty name', async () => {
     const { app, sheet } = await openSheet();
 
+    await fireEvent.click(
+      within(within(sheet).getByRole('region', { name: 'Recetas' })).getByRole('button', {
+        name: /Nueva/,
+      }),
+    );
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Crear y colocar' }));
 
     expect(app.item('item-via-verde')?.categoryId).toBeNull();
   });
 
-  it('should star from the sheet and offer recent destinations', async () => {
+  it('should offer recent destinations', async () => {
     const { app, sheet } = await openSheet();
     await app.place('item-flan', 'cat-viajes');
 
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Importante' }));
-    await waitFor(() => expect(app.item('item-via-verde')?.starred).toBe(true));
     expect(await within(sheet).findByText('Usadas hace poco')).toBeTruthy();
   });
 
-  it('should close from Hecho', async () => {
+  it('should not offer the inbox for an item that is already in it', async () => {
+    const { sheet } = await openSheet();
+
+    expect(within(sheet).queryByRole('button', { name: /^Bandeja/ })).toBeNull();
+  });
+
+  it('should close the sheet once the item is placed', async () => {
     const { app, sheet } = await openSheet();
 
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Hecho' }));
+    await fireEvent.click(within(sheet).getByRole('button', { name: /^Postres/ }));
 
     await waitFor(() => expect(app.sheet).toBeNull());
   });
