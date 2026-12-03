@@ -276,7 +276,7 @@ describe('Manage categories', () => {
       const { app } = await renderApp('#/categorias/gestionar', { online: false });
       const before = JSON.stringify(app.categories);
 
-      expect(screen.getByText('Sin conexión')).toBeTruthy();
+      expect(screen.getAllByText('Sin conexión').length).toBeGreaterThan(0);
       expect(screen.getByText(/Para crear o cambiar algo hace falta red/)).toBeTruthy();
       const buttons = [
         screen.getByRole('button', { name: 'Bajar Trabajo' }),
