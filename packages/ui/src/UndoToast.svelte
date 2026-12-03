@@ -22,6 +22,8 @@
   let remaining = 0;
   let startedAt = 0;
   let focused = false;
+  // Mirrors `focused` for the timer bar only; nothing else reads it.
+  let barPaused = $state(false);
 
   function start() {
     clearTimeout(timer);
@@ -42,6 +44,7 @@
     void toast?.id;
     remaining = duration;
     focused = false;
+    barPaused = false;
     start();
     return () => {
       clearTimeout(timer);
@@ -66,15 +69,19 @@
         transition:toastMotion
         onfocusin={() => {
           focused = true;
+          barPaused = true;
           pause();
         }}
         onfocusout={() => {
           focused = false;
+          barPaused = false;
           start();
         }}
       >
         <span class="msg">{toast.message}</span>
         <button type="button" class="undo" onclick={() => onundo(toast.id)}>Deshacer</button>
+        <!-- The bar is a visible timer: it empties over the toast's lifetime. -->
+        <i class="bar" class:paused={barPaused} style:animation-duration="{duration}ms"></i>
       </div>
     {/key}
   {/if}
@@ -90,36 +97,57 @@
     pointer-events: none;
   }
   .toast {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 52px;
     padding: 4px 4px 4px 16px;
-    border-radius: var(--radius-block);
-    background: var(--ink);
-    color: var(--bg);
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--accent);
+    color: var(--on-accent);
     font-size: 15px;
-    box-shadow: var(--shadow-lift);
     pointer-events: auto;
   }
   .msg {
     flex: 1;
   }
   .undo {
-    min-height: 44px;
-    padding: 0 12px;
+    min-height: var(--target);
+    padding: 0 14px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-chip);
     background: transparent;
     color: inherit;
     font-weight: 700;
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: 4px;
     cursor: pointer;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
   }
   .undo:focus-visible {
-    outline-color: var(--bg);
+    outline-color: var(--on-accent);
+  }
+  .bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 3px;
+    background: currentColor;
+    opacity: 0.55;
+    transform-origin: left;
+    animation: drain linear forwards;
+  }
+  .paused {
+    animation-play-state: paused;
+  }
+  @keyframes drain {
+    to {
+      transform: scaleX(0);
+    }
   }
 </style>

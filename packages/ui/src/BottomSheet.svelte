@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Icon from './icons/Icon.svelte';
   import { capturePointer } from './gestures';
 
   /** A quick flick closes the sheet regardless of distance (px per ms). */
@@ -13,12 +14,14 @@
     onclose: () => void;
     /** Accessible name of the dialog. */
     label: string;
-    /** Draggable top area under the handle (touch-action: none). */
+    /** Heading shown under the handle, with a close button. */
+    title?: string;
+    /** Draggable top area under the handle (touch-action: none). Replaces the title. */
     header?: Snippet;
     children: Snippet;
   }
 
-  let { open, onclose, label, header, children }: Props = $props();
+  let { open, onclose, label, title, header, children }: Props = $props();
 
   let rendered = $state(false);
   let shown = $state(false);
@@ -136,7 +139,16 @@
         onpointercancel={onpointerup}
       >
         <div class="grab"></div>
-        {@render header?.()}
+        {#if header}
+          {@render header()}
+        {:else if title}
+          <div class="head">
+            <h2>{title}</h2>
+            <button type="button" class="close" aria-label="Cerrar" onclick={onclose}>
+              <Icon name="close" />
+            </button>
+          </div>
+        {/if}
       </div>
       <div class="body">
         {@render children()}
@@ -172,7 +184,6 @@
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     background: var(--surface);
     color: var(--ink);
-    box-shadow: var(--shadow-sheet);
     transform: translateY(100%);
     transition: transform var(--dur-sheet-out) var(--ease-drawer);
   }
@@ -191,21 +202,46 @@
     transition: none;
   }
   .drag {
-    padding: 8px 18px 0;
+    padding: 8px 4px 0 16px;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     cursor: grab;
   }
   .grab {
-    width: 36px;
+    width: 40px;
     height: 4px;
-    margin: 0 auto 14px;
+    margin: 0 auto 8px;
     border-radius: 2px;
-    background: var(--line-strong);
+    background: var(--board);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-sheet-title);
+    font-weight: 600;
+  }
+  .close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--target);
+    height: var(--target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+    touch-action: manipulation;
   }
   .body {
-    padding: 0 18px calc(20px + env(safe-area-inset-bottom, 0px));
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
