@@ -139,6 +139,73 @@ describe('mock service', () => {
     expect(items.find((item) => item.id === 'item-calabaza')?.categoryId).toBeNull();
   });
 
+  it('should bring a deleted category back with undo: subcategories and every item', async () => {
+    const service = createMockService({ online: true });
+    const before = await service.listCategories();
+    const places = (items: { id: string; categoryId: string | null }[]) =>
+      items.map(({ id, categoryId }) => [id, categoryId]);
+    const itemsBefore = places(await service.listItems());
+
+    const undo = await service.deleteCategory('cat-recetas');
+    await undo();
+
+    expect(await service.listCategories()).toEqual(before);
+    expect(places(await service.listItems())).toEqual(itemsBefore);
+  });
+
+  it('should leave an item placed elsewhere since the category was deleted', async () => {
+    const service = createMockService({ online: true });
+
+    const undo = await service.deleteCategory('cat-recetas');
+    await service.place('item-tarta', 'cat-casa');
+    await service.deleteItem('item-calabaza');
+    await undo();
+
+    const items = await service.listItems();
+    expect(items.find((item) => item.id === 'item-tarta')?.categoryId).toBe('cat-casa');
+    expect(items.some((item) => item.id === 'item-calabaza')).toBe(false);
+  });
+
+  it('should refuse the undo of a deleted category without a connection', async () => {
+    const service = createMockService();
+    const undo = await service.deleteCategory('cat-viajes');
+    window.dispatchEvent(new Event('offline'));
+
+    await expect(undo()).rejects.toThrow('offline');
+    window.dispatchEvent(new Event('online'));
+  });
+
+  it('should read a link that gave nothing again, keeping the title and the note', async () => {
+    const service = createMockService({ online: true });
+    const saved = await service.save('https://sin-lectura.example.com/a');
+    await service.setTitle(saved.id, 'Mío');
+    await service.setNote(saved.id, 'nota');
+
+    const found = await service.retryExtraction(saved.id);
+    const detail = await service.getItem(saved.id);
+    await service.setTitle(saved.id, null);
+
+    expect({ saved: saved.status, found, status: detail?.status, title: detail?.title }).toEqual({
+      saved: 'unreadable',
+      found: true,
+      status: 'ready',
+      title: 'Mío',
+    });
+    expect((await service.getItem(saved.id))?.title).toBe('Página leída de nuevo');
+    expect(detail?.note).toBe('nota');
+  });
+
+  it('should say a link that never reads still gives nothing, and refuse offline or queued', async () => {
+    const service = createMockService({ online: true });
+    const never = await service.save('https://sin-lectura.example.com/siempre');
+
+    expect(await service.retryExtraction(never.id)).toBe(false);
+    expect((await service.getItem(never.id))?.status).toBe('unreadable');
+    expect(await service.retryExtraction('item-cola')).toBe(false);
+    const offline = createMockService({ online: false });
+    await expect(offline.retryExtraction('item-flan')).rejects.toThrow('offline');
+  });
+
   it('should wait the configured latency', async () => {
     vi.useFakeTimers();
     const service = createMockService({ online: true, latency: 100 });

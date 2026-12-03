@@ -560,6 +560,44 @@ describe('createRealService', () => {
       });
     });
 
+    it('should bring back a deleted category with its subcategories and every item', async () => {
+      const { service } = await signedUp();
+      const first = await service.save(URL_A);
+      const second = await service.save(URL_B);
+      const recetas = await service.createCategory('Recetas');
+      await service.setCategoryView(recetas.id, 'photos');
+      const postres = await service.createCategory('Postres', recetas.id);
+      await service.place(first.id, recetas.id);
+      await service.place(second.id, postres.id);
+      const before = await service.listCategories();
+
+      const undo = await service.deleteCategory(recetas.id);
+      const during = await service.listCategories();
+      await undo();
+
+      expect({
+        during,
+        categories: await service.listCategories(),
+        items: (await service.listItems()).map((item) => [item.id, item.categoryId]).sort(),
+      }).toEqual({
+        during: [],
+        categories: before,
+        items: [
+          [first.id, recetas.id],
+          [second.id, postres.id],
+        ].sort(),
+      });
+    });
+
+    it('should fail the undo of a deleted category without a connection', async () => {
+      const { backend, service } = await signedUp();
+      const recetas = await service.createCategory('Recetas');
+      const undo = await service.deleteCategory(recetas.id);
+      backend.online = false;
+
+      expect(await failure(undo())).toBe('ChangeError:offline');
+    });
+
     it('should delete only a subcategory and leave its category and the items there', async () => {
       const { service } = await signedUp();
       const saved = await service.save(URL_A);
@@ -573,6 +611,50 @@ describe('createRealService', () => {
         left: (await service.listCategories()).map((entry) => entry.name),
         item: (await itemByUrl(service, URL_A)).categoryId,
       }).toEqual({ left: ['Recetas'], item: null });
+    });
+
+    it('should read an unreadable link again and keep the title and the note', async () => {
+      const { backend, service, stash } = await signedUp();
+      const saved = await service.save(URL_A);
+      await stash.idle();
+      await service.setTitle(saved.id, 'Mi título');
+      await service.setNote(saved.id, 'con ajo');
+      const before = (await service.getItem(saved.id))?.status;
+      const empty = await service.retryExtraction(saved.id);
+      backend.pages.set(URL_A, webPage(URL_A, 'La despensa', ['Garbanzos.']));
+
+      const found = await service.retryExtraction(saved.id);
+      const detail = await service.getItem(saved.id);
+
+      expect({ before, empty, found, status: detail?.status, title: detail?.title }).toEqual({
+        before: 'unreadable',
+        empty: false,
+        found: true,
+        status: 'ready',
+        title: 'Mi título',
+      });
+      expect([detail?.note, detail?.summary]).toEqual(['con ajo', 'Garbanzos.']);
+    });
+
+    it('should fail asking again without connection or for an unknown item', async () => {
+      const { backend, service, stash } = await signedUp();
+      const saved = await service.save(URL_A);
+      await stash.idle();
+      backend.online = false;
+
+      const offline = await failure(service.retryExtraction(saved.id));
+      backend.online = true;
+      backend.pages.set(URL_A, { status: 429, code: 'RATE_LIMITED' });
+
+      expect({
+        offline,
+        busy: await failure(service.retryExtraction(saved.id)),
+        unknown: await failure(service.retryExtraction('00000000-0000-4000-8000-000000000000')),
+      }).toEqual({
+        offline: 'ChangeError:offline',
+        busy: 'ChangeError:failed',
+        unknown: 'ChangeError:failed',
+      });
     });
 
     it('should change how a category is shown', async () => {

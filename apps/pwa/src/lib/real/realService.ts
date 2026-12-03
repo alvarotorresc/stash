@@ -212,6 +212,15 @@ export function createRealService(stash: Stash): StashService {
       return () => change(undo);
     },
 
+    async retryExtraction(id) {
+      await ready();
+      try {
+        return await stash.retryRead(id);
+      } catch (failure) {
+        throw changeError(failure);
+      }
+    },
+
     async listCategories() {
       await ready();
       return sync.listCategories().map(toCategory);
@@ -236,7 +245,8 @@ export function createRealService(stash: Stash): StashService {
     },
 
     async deleteCategory(id) {
-      await change(() => sync.deleteCategory(id));
+      const undo = await change(() => sync.deleteCategory(id));
+      return () => change(undo);
     },
 
     async setCategoryView(id, view) {

@@ -67,6 +67,11 @@ function sourceOf(url: URL): Source {
   return 'web';
 }
 
+/** Links on these hosts give nothing when read, to see how the screens show it. */
+const UNREADABLE_HOST = /^sin-lectura\./;
+/** One whose path says it never reads, even asked again. */
+const NEVER_READS = '/siempre';
+
 function typeOf(url: URL, source: Source): ItemType {
   if (source === 'tiktok') return 'video';
   if (source === 'instagram') return url.pathname.startsWith('/reel') ? 'reel' : 'post';
@@ -295,6 +300,7 @@ export function createMockService(options: MockOptions = {}): StashService {
       if (existing) return { ...card(existing), alreadySaved: true };
       const source = sourceOf(url);
       const display = `${url.hostname.replace(/^www\./, '')}${url.pathname}`.replace(/\/$/, '');
+      const unreadable = online && UNREADABLE_HOST.test(url.hostname);
       const item: ItemDetail = {
         id: `item-new-${nextId++}`,
         url: url.href,
@@ -304,9 +310,9 @@ export function createMockService(options: MockOptions = {}): StashService {
         type: typeOf(url, source),
         typeLabel: KIND_LABELS[typeOf(url, source)],
         customTitle: null,
-        description: online ? 'Vista previa de la página guardada.' : '',
-        summary: online ? 'Vista previa de la página guardada.' : '',
-        status: online ? 'ready' : 'queued',
+        description: online && !unreadable ? 'Vista previa de la página guardada.' : '',
+        summary: online && !unreadable ? 'Vista previa de la página guardada.' : '',
+        status: !online ? 'queued' : unreadable ? 'unreadable' : 'ready',
         starred: false,
         categoryId: null,
         note: '',
@@ -388,6 +394,21 @@ export function createMockService(options: MockOptions = {}): StashService {
       };
     },
 
+    async retryExtraction(id) {
+      await wait();
+      requireConnection();
+      const item = find(id);
+      if (item.queued || new URL(item.url).pathname.startsWith(NEVER_READS)) return false;
+      // Like the real one: the page gives its own title; the one the person typed stays.
+      extractedTitles.set(id, 'Página leída de nuevo');
+      item.title = item.customTitle ?? 'Página leída de nuevo';
+      item.description = 'Vista previa de la página guardada.';
+      item.summary = item.description;
+      item.status = 'ready';
+      notify();
+      return true;
+    },
+
     async listCategories() {
       await wait();
       // Like the real one: by position (a stable sort keeps the creation order among equals).
@@ -451,10 +472,25 @@ export function createMockService(options: MockOptions = {}): StashService {
         id,
         ...categories.filter((entry) => entry.parentId === id).map((entry) => entry.id),
       ]);
+      const removed = categories.filter((category) => doomed.has(category.id));
+      const moved = items
+        .filter((item) => item.categoryId && doomed.has(item.categoryId))
+        .map((item) => ({ id: item.id, categoryId: item.categoryId }));
       categories = categories.filter((category) => !doomed.has(category.id));
       for (const item of items)
         if (item.categoryId && doomed.has(item.categoryId)) item.categoryId = null;
       notify();
+      return async () => {
+        await wait();
+        requireConnection();
+        categories = [...categories, ...removed.map((category) => ({ ...category }))];
+        for (const { id: itemId, categoryId } of moved) {
+          // An item deleted or placed elsewhere since stays as it is.
+          const item = items.find((candidate) => candidate.id === itemId);
+          if (item && item.categoryId === null) item.categoryId = categoryId;
+        }
+        notify();
+      };
     },
 
     async setCategoryView(id, view) {

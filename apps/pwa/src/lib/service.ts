@@ -156,6 +156,13 @@ export interface StashService {
   setNote(itemId: string, note: string): Promise<void>;
   /** Deletes the item. Returns the undo, which brings it back. */
   deleteItem(itemId: string): Promise<Undo>;
+  /**
+   * Asks again for the page of a link that could not be read, the way saving does. Resolves
+   * `true` when something came back: the title, description, image and type are updated, never
+   * the title the person typed nor the note. `false` when the page still gives nothing. Fails
+   * with `ChangeError` without connection or when the proxy is busy or failing.
+   */
+  retryExtraction(itemId: string): Promise<boolean>;
 
   // Categories: every level in one list, in order. Build the tree with `categoryTree`.
   listCategories(): Promise<Category[]>;
@@ -169,9 +176,10 @@ export interface StashService {
   reorderCategories(ids: string[]): Promise<void>;
   /**
    * Deletes the category and its subcategories. Their items go back to the inbox; none is
-   * deleted.
+   * deleted. Returns the undo, which brings back the categories (name, order, view, parent) and
+   * puts each item back where it was.
    */
-  deleteCategory(id: string): Promise<void>;
+  deleteCategory(id: string): Promise<Undo>;
   setCategoryView(id: string, view: CategoryViewMode): Promise<void>;
 
   /** Everything the account holds, as a file. */

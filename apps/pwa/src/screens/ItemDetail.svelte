@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, EmptyState, Icon, InlineNotice } from '@stash/ui';
+  import { Button, EmptyState, Icon, InlineNotice, Spinner } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
   import { SOURCE_LABELS, timeAgo, withoutTitle } from '../lib/format';
   import type { Item, ItemDetail } from '../lib/service';
@@ -51,6 +51,25 @@
       ? `${SOURCE_LABELS[item.source]}${item.origin ? `, ${item.origin}` : ''} · guardado ${timeAgo(item.savedAt, Date.now())}`
       : '',
   );
+
+  /** Asking again for the page of a link that could not be read. */
+  let retry = $state<'idle' | 'reading' | 'failed'>('idle');
+
+  // Another item, or one that reads now: start clean.
+  $effect(() => {
+    void id;
+    retry = 'idle';
+  });
+
+  async function readAgain() {
+    if (!item || retry === 'reading' || !app.online) return;
+    const target = item.id;
+    retry = 'reading';
+    const found = await app.service.retryExtraction(target).catch(() => false);
+    if (target !== id) return;
+    retry = found ? 'idle' : 'failed';
+    if (found) await app.refresh();
+  }
 
   async function remove() {
     if (!item) return;
@@ -104,20 +123,30 @@
         <TitleBlock {item} service={app.service} online={app.online} bind:editing={editingTitle} />
         <p class="by">{by}</p>
         {#if unreadable}
-          <div class="msg">
-            <Icon name="unlink" size={22} />
+          <div class="msg" role="status">
+            {#if retry === 'reading'}<Spinner size={22} />{:else}<Icon
+                name="unlink"
+                size={22}
+              />{/if}
             <div>
-              <b>No se pudo leer el enlace</b>
-              <p>El enlace está guardado y se abre igual.</p>
+              <b>{retry === 'failed' ? 'Sigue sin poder leerse' : 'No se pudo leer este enlace'}</b>
+              <p>
+                {retry === 'reading'
+                  ? 'Leyendo el enlace…'
+                  : 'El enlace está guardado y se abre igual.'}
+              </p>
             </div>
           </div>
-          {#if !editingTitle}
-            <div class="put">
+          <div class="put">
+            <Button unavailable={!app.online || retry === 'reading'} onclick={readAgain}>
+              Reintentar
+            </Button>
+            {#if !editingTitle}
               <Button icon="pencil" unavailable={!app.online} onclick={() => (editingTitle = true)}>
                 Poner un título
               </Button>
-            </div>
-          {/if}
+            {/if}
+          </div>
         {:else if item.status === 'queued'}
           <p class="cap">Se subirá y se leerá al volver la conexión.</p>
         {:else if text}
@@ -221,6 +250,9 @@
     font-size: var(--fs-help);
   }
   .put {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 12px;
   }
   .group {
