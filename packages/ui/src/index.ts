@@ -13,8 +13,6 @@ export { default as Thumbnail } from './Thumbnail.svelte';
 export { default as SavedCard } from './SavedCard.svelte';
 export { default as Shelf, type ShelfSubcategory } from './Shelf.svelte';
 export { default as DestinationButton } from './DestinationButton.svelte';
-export { default as ItemList } from './ItemList.svelte';
-export { default as ItemRow } from './ItemRow.svelte';
 export { default as Highlight } from './Highlight.svelte';
 export { rowExit, toastMotion } from './transitions';
 export { DURATION, EASE, prefersReducedMotion } from './motion';
