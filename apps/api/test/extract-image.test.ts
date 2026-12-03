@@ -25,6 +25,44 @@ async function errorOf(res: Response): Promise<{ status: number; code: string }>
   return { status: res.status, code: body.error.code };
 }
 
+describe('POST /api/extract/image — instagram hosts', () => {
+  it.each([
+    'https://instagram.fsvq6-1.fna.fbcdn.net/v/t51.82787-15/post.jpg?stp=dst-jpg_e35_tt6&oh=00_abc&oe=6B173815',
+    'https://scontent.cdninstagram.com/v/t51.2885-19/avatar.jpg?oh=abc&oe=6B174869',
+  ])('should download the post image from %s', async (url) => {
+    const { fetch, calls } = fakeFetch({ [url]: () => image(JPEG, 'image/jpeg') });
+
+    const res = await app({ fetch })('/api/extract/image', postJson({ url }));
+
+    expect(res.status).toBe(200);
+    expect(calls.map((call) => call.url)).toEqual([url]);
+  });
+
+  it.each([
+    'http://127.0.0.1/post.jpg',
+    'https://localhost/post.jpg',
+    'https://scontent.cdninstagram.com:8443/post.jpg',
+    'https://user@scontent.cdninstagram.com/post.jpg',
+    'ftp://scontent.cdninstagram.com/post.jpg',
+  ])('should still refuse %s', async (url) => {
+    const { fetch, calls } = fakeFetch({});
+
+    const res = await app({ fetch })('/api/extract/image', postJson({ url }));
+
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('should refuse a redirect from the CDN to a private address', async () => {
+    const url = 'https://instagram.fsvq6-1.fna.fbcdn.net/v/post.jpg';
+    const { fetch } = fakeFetch({ [url]: () => redirect('http://169.254.169.254/latest') });
+
+    const res = await app({ fetch })('/api/extract/image', postJson({ url }));
+
+    expect(await errorOf(res)).toEqual({ status: 400, code: 'URL_NOT_ALLOWED' });
+  });
+});
+
 describe('POST /api/extract/image', () => {
   it('should return the raw image bytes with their type', async () => {
     const { fetch, calls } = fakeFetch({ [IMAGE]: () => image(JPEG, 'image/jpeg') });
