@@ -1,6 +1,11 @@
 import type { ExtractData, FetchedDocument } from '@stash/core/extract';
 import { describe, expect, it } from 'vitest';
-import { embedToPreview, instagramEmbedUrl, instagramPost } from '../src/extract/instagram';
+import {
+  embedToPreview,
+  fallbackTitle,
+  instagramEmbedUrl,
+  instagramPost,
+} from '../src/extract/instagram';
 import type { Fetcher } from '../src/extract/safe-fetch';
 import { fakeFetch, hangingFetch, html, redirect } from './fake-fetch';
 import { EMOJI_EMBED, NO_CAPTION_EMBED, PHOTO_EMBED, REEL_EMBED } from './instagram-fixtures';
@@ -138,9 +143,26 @@ describe('embedToPreview', () => {
     const tags = tagsOf(embedToPreview(NO_CAPTION_EMBED, embed('DgaUFPNjysY')));
 
     expect(tags['author']).toBe('@nasa');
-    expect(tags['og:title']).toBe('nasa on Instagram');
+    expect(tags['og:title']).toBe('Post de @nasa');
     expect(tags['og:description']).toBeUndefined();
     expect(tags['og:image']).toContain('fbcdn.net');
+  });
+
+  it('should title a reel without caption as a reel in Spanish', () => {
+    const page = REEL_EMBED.replace(
+      /<div class="Caption">.*?<div class="CaptionComments">/s,
+      '<div class="CaptionComments">',
+    );
+    const reel = 'https://www.instagram.com/reel/DgNWTVJhPJX/embed/captioned/';
+
+    const tags = tagsOf(embedToPreview(page, reel));
+
+    expect(tags['og:title']).toBe('Reel de @astro_anil');
+    expect(tags['og:description']).toBeUndefined();
+  });
+
+  it('should fall back to a generic Spanish title without author', () => {
+    expect(fallbackTitle(null, embed('x'))).toBe('Publicación de Instagram');
   });
 
   it('should cut a long first line at 120 characters', () => {

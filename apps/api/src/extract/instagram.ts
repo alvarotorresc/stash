@@ -127,6 +127,13 @@ function firstLine(caption: string): string {
   return chars.length <= MAX_TITLE ? line : `${chars.slice(0, MAX_TITLE - 1).join('')}…`;
 }
 
+/** Spanish fallback title, for a post without caption: «Reel de @user», «Post de @user». */
+export function fallbackTitle(author: string | null, finalUrl: string): string {
+  if (!author) return 'Publicación de Instagram';
+  const kind = /^\/(?:reels?|tv)\//.test(new URL(finalUrl).pathname) ? 'Reel' : 'Post';
+  return `${kind} de @${author}`;
+}
+
 /**
  * Turns an embed page into the document the reader parses: Open Graph tags with the title (first
  * line of the caption), the full caption as description, the author and the image. Null when the
@@ -142,7 +149,7 @@ export function embedToPreview(html: string, finalUrl: string): FetchedDocument 
   const isVideo =
     html.includes('data-media-type="GraphVideo"') ||
     /^\/(?:reels?|tv)\//.test(new URL(finalUrl).pathname);
-  const title = caption ? firstLine(caption) : `${author} on Instagram`;
+  const title = caption ? firstLine(caption) : fallbackTitle(author, finalUrl);
   const tags: Array<[string, string]> = [
     ['og:site_name', 'Instagram'],
     ['og:type', isVideo ? 'video.other' : 'article'],
