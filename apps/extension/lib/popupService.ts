@@ -2,6 +2,7 @@ import type { Stash } from '@stash/client';
 import { createThumbnailUrls, readHtml } from '@stash/client';
 import { AccountApiError } from '@stash/core';
 import type { ItemView } from '@stash/core/sync';
+import type { SavedStatus } from '@stash/ui';
 import type { PendingLinks } from './storage';
 import {
   AccountError,
@@ -50,12 +51,45 @@ const host = (url: string) => {
   return parsed ? new URL(parsed).hostname.replace(/^www\./, '') : '';
 };
 
+const SOURCE_LABELS: Record<ItemView['source'], string> = {
+  web: 'Web',
+  x: 'X',
+  reddit: 'Reddit',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+};
+
+/** Domain, subreddit or account, for example "r/askspain" or "@ana". */
+function originOf(view: ItemView): string {
+  const parsed = toHttpUrl(view.url);
+  if (!parsed) return '';
+  const [first, second] = new URL(parsed).pathname.split('/').filter(Boolean);
+  if (view.source === 'reddit' && first === 'r' && second) return `r/${second}`;
+  if (view.source === 'x' && first && first !== 'i') return `@${first}`;
+  if (view.source === 'tiktok' && first?.startsWith('@') && first.length > 1) return first;
+  return host(view.url);
+}
+
+function statusOf(view: ItemView): SavedStatus {
+  if (view.queued) return 'queued';
+  const { preview, content } = view;
+  // Read, and nothing came back: not even a title.
+  return preview !== null && !preview?.title && !preview?.description && !content?.text
+    ? 'unreadable'
+    : 'ready';
+}
+
 /** The decrypted thumbnail as an object URL when there is one, the color tone otherwise. */
 function toListed(view: ItemView, src: string | undefined): ListedItem {
   return {
     id: view.id,
     title: view.title,
-    origin: host(view.url),
+    origin: originOf(view),
+    source: [SOURCE_LABELS[view.source], originOf(view)].filter(Boolean).join(', '),
+    kind: view.type,
+    status: statusOf(view),
+    starred: view.starred,
+    read: view.read,
     queued: view.queued,
     thumbnail: src ? { src, tone: 1 } : { tone: 1 },
   };
@@ -153,7 +187,11 @@ export function createPopupService(deps: PopupServiceDeps): PopupService {
 
     async listCategories() {
       await ready();
-      return stash.sync.listCategories().map(({ id, name }) => ({ id, name }));
+      return stash.sync.listCategories().map(({ id, name, parentId }) => ({ id, name, parentId }));
+    },
+
+    async setRead(id, read) {
+      await stash.change((sync) => sync.setRead(id, read));
     },
 
     async listItems() {

@@ -237,7 +237,7 @@ describe('saving the open tab', () => {
       categories: await service.listCategories(),
       item: [stash.sync.getItem(saved.id)?.starred, stash.sync.getItem(saved.id)?.categoryId],
     }).toEqual({
-      categories: [{ id: category.id, name: 'Casa' }],
+      categories: [{ id: category.id, name: 'Casa', parentId: null }],
       item: [true, category.id],
     });
   });
@@ -279,8 +279,40 @@ describe('the list and the reading view', () => {
     expect(items[1]).toMatchObject({
       title: 'La despensa',
       origin: 'blog.example.com',
+      source: 'Web, blog.example.com',
+      kind: 'article',
+      status: 'ready',
+      starred: false,
+      read: false,
       queued: false,
     });
+  });
+
+  it('should mark a link as seen and not seen again, and keep subcategories apart', async () => {
+    const { service, stash } = await signedIn();
+    const saved = await service.save({ url: URL_A, title: 'A', html: articleHtml('A') });
+    const top = await stash.change((sync) => sync.createCategory('Recetas'));
+    const sub = await stash.change((sync) => sync.createCategory('Postres', { parentId: top.id }));
+
+    await service.setRead(saved.id, true);
+    const seen = stash.sync.getItem(saved.id)?.read;
+    await service.setRead(saved.id, false);
+
+    expect({
+      seen,
+      back: stash.sync.getItem(saved.id)?.read,
+      subcategory: (await service.listCategories()).find((c) => c.id === sub.id)?.parentId,
+    }).toEqual({ seen: true, back: false, subcategory: top.id });
+  });
+
+  it('should name where a Reddit link or an account comes from', async () => {
+    const { service } = await signedIn();
+    await service.save({ url: 'https://www.reddit.com/r/askspain/comments/1/x/', title: 'R' });
+    await service.save({ url: 'https://x.com/ana/status/1', title: 'X' });
+
+    const sources = (await service.listItems()).map((item) => item.source).sort();
+
+    expect(sources).toEqual(['Reddit, r/askspain', 'X, @ana']);
   });
 
   it('should not list what was marked read or deleted', async () => {
