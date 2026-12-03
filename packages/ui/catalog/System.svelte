@@ -5,7 +5,6 @@
     Button,
     ChipRow,
     DestinationButton,
-    DetailBlock,
     FilterChip,
     Icon,
     SavedCard,
@@ -313,17 +312,6 @@
     <BottomBar active={tab} tabs={bar} onnavigate={(next) => (tab = next)} />
   </div>
 
-  <h3>Bloques de la ficha</h3>
-  <div class="blocks">
-    <DetailBlock>
-      <p class="serif" style:font-size="26px">Tarta de queso al horno sin base</p>
-      <p class="muted">@lacocinadeinma en Instagram, guardado hace 3 días</p>
-    </DetailBlock>
-    <DetailBlock label="Nota propia">Usar el molde de 20 cm.</DetailBlock>
-    <DetailBlock variant="row" label="Recetas › Postres" hint="Cambiar" onclick={noop} />
-    <DetailBlock variant="row" label="Visto" hint="Sin ver" />
-  </div>
-
   <h3>Botones</h3>
   <div class="blocks">
     <Button variant="primary" block onclick={noop}>Abrir original</Button>
@@ -400,13 +388,8 @@
     gap: 6px;
     padding: 0 16px;
   }
-  .stack p,
-  .muted {
+  .stack p {
     margin: 0;
-  }
-  .muted {
-    color: var(--muted);
-    font-size: var(--fs-desc);
   }
   .icons {
     display: grid;

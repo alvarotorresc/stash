@@ -2,19 +2,14 @@
   import {
     BottomBar,
     Button,
-    CategoryList,
-    CategoryPicker,
     EmptyState,
     InlineNotice,
-    LoadingRows,
     PasswordField,
     PasswordMeter,
     RecoveryCodeScreen,
-    SaveSheet,
     SubpageBar,
     TextField,
     UndoToast,
-    type ListEntry,
     type PasswordStrength,
     type Tab,
     type UndoToastData,
@@ -39,31 +34,6 @@
   const noop = () => {};
 
   let tab = $state<Tab>('pending');
-
-  // Classification state, as the app would keep it.
-  let categories = $state([
-    { id: 'c1', name: 'Recetas' },
-    { id: 'c2', name: 'Casa' },
-    { id: 'c3', name: 'Trabajo' },
-  ]);
-  let starred = $state(false);
-  let category = $state<string | null>('c1');
-
-  function createCategory(name: string) {
-    const id = `c${categories.length + 1}`;
-    categories = [...categories, { id, name }];
-    category = id;
-  }
-
-  let sheet = $state<'saved' | 'queued' | 'classify' | null>(null);
-
-  // Category management.
-  let entries = $state<ListEntry[]>([
-    { id: 'c3', name: 'Trabajo', count: 12 },
-    { id: 'c2', name: 'Casa', count: 7 },
-    { id: 'c1', name: 'Recetas', count: 9 },
-    { id: 'c4', name: 'Madrid', count: 5 },
-  ]);
 
   // Undo toast.
   let toast = $state<UndoToastData | null>(null);
@@ -113,13 +83,9 @@
       />
       <div class="spacer"></div>
     </div>
-    <div class="frame">
-      <LoadingRows />
-      <div class="spacer"></div>
-    </div>
     <div class="stack">
       <InlineNotice icon="cloud_off" title="Sin conexión">
-        Puedes leer lo ya descargado. Para clasificar o marcar hace falta red.
+        Puedes leer lo ya descargado. Para colocar o marcar hace falta red.
       </InlineNotice>
       <InlineNotice icon="link_off" title="X no ha dejado leer este post">
         Tienes la vista previa y el enlace. Lo guardado no se pierde.
@@ -127,28 +93,12 @@
     </div>
   </section>
 
-  <section aria-labelledby="s-save">
-    <h2 class="sec" id="s-save">Guardar y clasificar</h2>
-    <div class="row">
-      <Button variant="primary" onclick={() => (sheet = 'saved')}>Hoja tras compartir</Button>
-      <Button onclick={() => (sheet = 'queued')}>Hoja sin conexión</Button>
-    </div>
-    <div class="stack surface">
-      <CategoryPicker
-        {categories}
-        selected={category}
-        onselect={(id) => (category = id)}
-        oncreate={createCategory}
-      />
-    </div>
-  </section>
-
   <section aria-labelledby="s-controls">
     <h2 class="sec" id="s-controls">Botones y campos</h2>
     <div class="stack">
       <div class="row">
-        <Button>Descartar</Button>
-        <Button variant="primary">Marcar leído</Button>
+        <Button>Cancelar</Button>
+        <Button variant="primary">Marcar visto</Button>
       </div>
       <div class="row">
         <Button variant="danger">Borrar</Button>
@@ -179,20 +129,6 @@
     </div>
   </section>
 
-  <section aria-labelledby="s-lists">
-    <h2 class="sec" id="s-lists">Categorías y etiquetas</h2>
-    <p class="cap">Arrastra por el asa, o enfócala y usa las flechas. Las de arriba salen antes.</p>
-    <CategoryList
-      items={entries}
-      label="Categorías"
-      onreorder={(ids) => (entries = ids.map((id) => entries.find((entry) => entry.id === id)!))}
-      onrename={(id, name) =>
-        (entries = entries.map((entry) => (entry.id === id ? { ...entry, name } : entry)))}
-      ondelete={(id) => (entries = entries.filter((entry) => entry.id !== id))}
-      deleteMessage={(item) => `Sus ${item.count} guardados pasan a la bandeja. No se pierde nada.`}
-    />
-  </section>
-
   <section aria-labelledby="s-account">
     <h2 class="sec" id="s-account">Cuenta</h2>
     <div class="frame">
@@ -209,32 +145,15 @@
   <section aria-labelledby="s-nav">
     <h2 class="sec" id="s-nav">Navegación</h2>
     <div class="frame">
-      <SubpageBar title="Etiquetas" onback={noop} />
+      <SubpageBar title="Ajustes" onback={noop} />
       <div class="spacer"></div>
       <BottomBar active={tab} onnavigate={(next) => (tab = next)} />
     </div>
     <div class="row">
-      <Button onclick={() => showToast('Marcado como leído')}>Aviso de deshacer</Button>
+      <Button onclick={() => showToast('Marcado como visto')}>Aviso de deshacer</Button>
     </div>
   </section>
 </main>
-
-<SaveSheet
-  open={sheet !== null}
-  variant={sheet ?? 'saved'}
-  title={sheet === 'queued'
-    ? 'reddit.com/r/Madrid/comments/1h2k…'
-    : 'Crema de calabaza asada con comino y yogur'}
-  thumbnail={{ tone: 4 }}
-  {starred}
-  {categories}
-  {category}
-  onstar={(value) => (starred = value)}
-  oncategory={(id) => (category = id)}
-  oncreatecategory={createCategory}
-  ondone={() => (sheet = null)}
-  onclose={() => (sheet = null)}
-/>
 
 <UndoToast
   {toast}
@@ -317,18 +236,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-  }
-  .surface {
-    margin: 0 12px;
-    padding: 16px 14px;
-    border-radius: var(--radius-block);
-    background: var(--surface);
-  }
-  .cap {
-    margin: 0;
-    padding: 0 20px;
-    color: var(--muted);
-    font-size: var(--fs-help);
   }
   .frame {
     display: flex;

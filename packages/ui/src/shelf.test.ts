@@ -128,3 +128,13 @@ describe('Shelf', () => {
     expect(screen.getByRole('region', { name: 'Recetas' })).toBeTruthy();
   });
 });
+
+describe('Shelf with only what it needs', () => {
+  it('should show an empty cover and no subcategories by default', () => {
+    const { container } = render(Shelf, { name: 'Casa', count: 0, unseen: 0, onopen: () => {} });
+
+    expect(container.querySelector('.empty')).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByText('0 guardados')).toBeTruthy();
+  });
+});

@@ -14,13 +14,3 @@ export const KIND_LABELS: Record<SavedKind, string> = {
   article: 'Artículo',
   link: 'Enlace',
 };
-
-export interface CategoryOption {
-  id: string;
-  name: string;
-}
-
-export interface ImageData {
-  src: string;
-  alt: string;
-}
