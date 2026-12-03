@@ -17,12 +17,9 @@ export { default as UnsortedStrip } from './UnsortedStrip.svelte';
 export { default as Highlight } from './Highlight.svelte';
 export { rowExit, toastMotion } from './transitions';
 
-export { default as PrioritySegment } from './PrioritySegment.svelte';
 export { default as SegmentedTabs } from './SegmentedTabs.svelte';
 export { default as Chip } from './Chip.svelte';
 export { default as CategoryPicker } from './CategoryPicker.svelte';
-export { default as Tag } from './Tag.svelte';
-export { default as TagInput } from './TagInput.svelte';
 export { default as SelectField } from './SelectField.svelte';
 
 export { default as SearchField } from './SearchField.svelte';
@@ -55,12 +52,4 @@ export { default as PasswordMeter, type PasswordStrength } from './account/Passw
 export { default as RecoveryCodeScreen } from './account/RecoveryCodeScreen.svelte';
 export { default as AccountForm } from './account/AccountForm.svelte';
 
-export { PRIORITY_LABELS } from './types';
-export type {
-  CategoryOption,
-  ImageData,
-  Priority,
-  SanitizedHtml,
-  TagSuggestion,
-  Tone,
-} from './types';
+export type { CategoryOption, ImageData, SanitizedHtml, Tone } from './types';

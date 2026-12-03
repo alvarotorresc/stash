@@ -195,30 +195,31 @@ describe('SaveSheet', () => {
 
   it('should confirm the save and offer to classify', async () => {
     const ondone = vi.fn();
-    const onpriority = vi.fn();
+    const onstar = vi.fn();
     render(SaveSheet, {
       ...base,
       variant: 'saved',
       ondone,
-      onpriority,
+      onstar,
       categories: [{ id: 'c1', name: 'Recetas' }],
       category: 'c1',
-      tags: ['otoño'],
     });
 
     expect(screen.getByRole('dialog', { name: 'Guardado: Crema de calabaza asada' })).toBeTruthy();
     expect(screen.getByText('Ya está en Stash. Si quieres, clasifícalo ahora.')).toBeTruthy();
-    expect(screen.getByText('Si cierras sin tocar nada, se queda en Sin clasificar.')).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Prioridad' })).toBeTruthy();
+    expect(screen.getByText('Si cierras sin tocar nada, se queda sin categoría.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Importante' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
     expect(screen.getByRole('button', { name: 'Recetas' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(screen.getByRole('combobox', { name: 'Etiquetas' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Etiquetas' })).toBeNull();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Alta' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Importante' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
 
-    expect(onpriority).toHaveBeenCalledWith('high');
+    expect(onstar).toHaveBeenCalledWith(true);
     expect(ondone).toHaveBeenCalledOnce();
   });
 
@@ -246,7 +247,7 @@ describe('SaveSheet', () => {
 
     expect(screen.getByRole('dialog', { name: 'En cola: reddit.com/r/Madrid' })).toBeTruthy();
     expect(screen.getByText('Sin conexión')).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Prioridad' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Importante' })).toBeNull();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Vale' }));
     expect(ondone).toHaveBeenCalledOnce();
@@ -262,7 +263,7 @@ describe('SaveSheet', () => {
     ).toBeTruthy();
     expect(screen.getByText('Lo guardaste antes. Puedes abrirlo o clasificarlo.')).toBeTruthy();
     expect(screen.queryByText(/Si cierras sin tocar nada/)).toBeNull();
-    expect(screen.getByRole('group', { name: 'Prioridad' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Importante' })).toBeTruthy();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
@@ -281,14 +282,16 @@ describe('SaveSheet', () => {
   });
 
   it('should classify an existing item without the save confirmation', () => {
-    render(SaveSheet, { ...base, variant: 'classify', priority: 'low' });
+    render(SaveSheet, { ...base, variant: 'classify', starred: true });
 
     expect(
       screen.getByRole('dialog', { name: 'Clasificar: Crema de calabaza asada' }),
     ).toBeTruthy();
     expect(screen.queryByText('Guardado')).toBeNull();
     expect(screen.queryByText(/Si cierras sin tocar nada/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Baja' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Importante' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
   });
 });
 
