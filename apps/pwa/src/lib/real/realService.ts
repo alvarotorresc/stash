@@ -212,6 +212,15 @@ export function createRealService(stash: Stash): StashService {
       return () => change(undo);
     },
 
+    async retryExtraction(id) {
+      await ready();
+      try {
+        return await stash.retryRead(id);
+      } catch (failure) {
+        throw changeError(failure);
+      }
+    },
+
     async listCategories() {
       await ready();
       return sync.listCategories().map(toCategory);

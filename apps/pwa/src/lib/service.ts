@@ -156,6 +156,13 @@ export interface StashService {
   setNote(itemId: string, note: string): Promise<void>;
   /** Deletes the item. Returns the undo, which brings it back. */
   deleteItem(itemId: string): Promise<Undo>;
+  /**
+   * Asks again for the page of a link that could not be read, the way saving does. Resolves
+   * `true` when something came back: the title, description, image and type are updated, never
+   * the title the person typed nor the note. `false` when the page still gives nothing. Fails
+   * with `ChangeError` without connection or when the proxy is busy or failing.
+   */
+  retryExtraction(itemId: string): Promise<boolean>;
 
   // Categories: every level in one list, in order. Build the tree with `categoryTree`.
   listCategories(): Promise<Category[]>;

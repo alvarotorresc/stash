@@ -393,7 +393,7 @@ describe('Detail states', () => {
     await app.refresh();
     window.location.hash = flan;
 
-    expect(await screen.findByText('No se pudo leer el enlace')).toBeTruthy();
+    expect(await screen.findByText('No se pudo leer este enlace')).toBeTruthy();
     expect(screen.getByText('Enlace')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Abrir original/ })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Poner un título' }));
@@ -506,5 +506,104 @@ describe('Place sheet from the detail', () => {
     await fireEvent.click(within(sheet).getByRole('button', { name: /^Postres/ }));
 
     await waitFor(() => expect(app.sheet).toBeNull());
+  });
+
+  describe('a link that could not be read', () => {
+    const UNREAD = 'https://sin-lectura.example.com/receta';
+
+    /** Saves a link the mock cannot read and opens its detail. */
+    async function open(url = UNREAD, options: Parameters<typeof renderApp>[1] = {}) {
+      const rendered = await renderApp('#/', options);
+      const saved = await rendered.service.save(url);
+      await rendered.app.refresh();
+      window.location.hash = `#/ficha/${saved.id}`;
+      await screen.findByText('No se pudo leer este enlace');
+      return { ...rendered, id: saved.id };
+    }
+
+    it('should read it again and update the item, keeping the title and the note', async () => {
+      const { service, app, id } = await open();
+      await service.setTitle(id, 'Mi receta');
+      await service.setNote(id, 'para el domingo');
+      await app.refresh();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+      await waitFor(() => expect(screen.queryByText('No se pudo leer este enlace')).toBeNull());
+      expect(app.item(id)?.status).toBe('ready');
+      expect(await screen.findByText('Vista previa de la página guardada.')).toBeTruthy();
+      expect((await service.getItem(id))?.title).toBe('Mi receta');
+      expect((await service.getItem(id))?.note).toBe('para el domingo');
+    });
+
+    it('should show Leyendo el enlace… while it waits, with the button unavailable', async () => {
+      const { service } = await open();
+      let finish: (found: boolean) => void = () => {};
+      vi.spyOn(service, 'retryExtraction').mockImplementation(
+        () => new Promise<boolean>((resolve) => (finish = resolve)),
+      );
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+      expect(await screen.findByText('Leyendo el enlace…')).toBeTruthy();
+      const button = screen.getByRole('button', { name: 'Reintentar' });
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      await fireEvent.click(button);
+      expect(service.retryExtraction).toHaveBeenCalledTimes(1);
+      finish(false);
+      expect(await screen.findByText('Sigue sin poder leerse')).toBeTruthy();
+    });
+
+    it('should say Sigue sin poder leerse when it gives nothing, and allow another try', async () => {
+      const { service } = await open('https://sin-lectura.example.com/siempre');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+      expect(await screen.findByText('Sigue sin poder leerse')).toBeTruthy();
+      const button = screen.getByRole('button', { name: 'Reintentar' });
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+      vi.spyOn(service, 'retryExtraction').mockResolvedValue(true);
+      await fireEvent.click(button);
+      await waitFor(() => expect(service.retryExtraction).toHaveBeenCalledTimes(1));
+    });
+
+    it('should say the same when asking fails', async () => {
+      const { service } = await open();
+      vi.spyOn(service, 'retryExtraction').mockRejectedValue(new ChangeError('failed'));
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+      expect(await screen.findByText('Sigue sin poder leerse')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Reintentar' }).getAttribute('aria-disabled')).toBe(
+        null,
+      );
+    });
+
+    it('should not ask without connection and show the button unavailable', async () => {
+      const { service, app } = await renderApp('#/', { online: false });
+      const original = service.listItems.bind(service);
+      vi.spyOn(service, 'listItems').mockImplementation(async () =>
+        (await original()).map((item) =>
+          item.id === 'item-flan' ? { ...item, status: 'unreadable' as const } : item,
+        ),
+      );
+      await app.refresh();
+      window.location.hash = flan;
+      await screen.findByText('No se pudo leer este enlace');
+      const ask = vi.spyOn(service, 'retryExtraction');
+
+      const button = screen.getByRole('button', { name: 'Reintentar' });
+      await fireEvent.click(button);
+
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('should not show it for a link that was read', async () => {
+      await renderApp(flan);
+
+      expect(await screen.findByRole('heading', { level: 2, name: FLAN })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    });
   });
 });

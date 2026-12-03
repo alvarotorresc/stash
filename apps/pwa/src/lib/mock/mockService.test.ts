@@ -175,6 +175,37 @@ describe('mock service', () => {
     window.dispatchEvent(new Event('online'));
   });
 
+  it('should read a link that gave nothing again, keeping the title and the note', async () => {
+    const service = createMockService({ online: true });
+    const saved = await service.save('https://sin-lectura.example.com/a');
+    await service.setTitle(saved.id, 'Mío');
+    await service.setNote(saved.id, 'nota');
+
+    const found = await service.retryExtraction(saved.id);
+    const detail = await service.getItem(saved.id);
+    await service.setTitle(saved.id, null);
+
+    expect({ saved: saved.status, found, status: detail?.status, title: detail?.title }).toEqual({
+      saved: 'unreadable',
+      found: true,
+      status: 'ready',
+      title: 'Mío',
+    });
+    expect((await service.getItem(saved.id))?.title).toBe('Página leída de nuevo');
+    expect(detail?.note).toBe('nota');
+  });
+
+  it('should say a link that never reads still gives nothing, and refuse offline or queued', async () => {
+    const service = createMockService({ online: true });
+    const never = await service.save('https://sin-lectura.example.com/siempre');
+
+    expect(await service.retryExtraction(never.id)).toBe(false);
+    expect((await service.getItem(never.id))?.status).toBe('unreadable');
+    expect(await service.retryExtraction('item-cola')).toBe(false);
+    const offline = createMockService({ online: false });
+    await expect(offline.retryExtraction('item-flan')).rejects.toThrow('offline');
+  });
+
   it('should wait the configured latency', async () => {
     vi.useFakeTimers();
     const service = createMockService({ online: true, latency: 100 });
