@@ -40,6 +40,11 @@ if (!Element.prototype.animate) {
   };
 }
 
+// Svelte's animate directive (reordering rows) asks for the running animations.
+if (!Element.prototype.getAnimations) {
+  Element.prototype.getAnimations = () => [];
+}
+
 // jsdom has <dialog> but not its modal methods.
 if (!HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
