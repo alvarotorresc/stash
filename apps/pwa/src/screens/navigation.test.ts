@@ -146,7 +146,7 @@ describe('Categories', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Recetas' })).toBeTruthy();
     expect(screen.getByText('Tarta de queso al horno sin base')).toBeTruthy();
     expect(screen.queryByText('Crema de calabaza asada con comino y yogur')).toBeNull();
-    expect(screen.getByRole('button', { name: /Sin ver/, pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /No vistos/, pressed: true })).toBeTruthy();
   });
 
   it('should go to Manage categories from Edit', async () => {
@@ -180,19 +180,21 @@ describe('Category', () => {
     expect(screen.getByText('Tarta de queso al horno sin base')).toBeTruthy();
   });
 
-  it('should filter by seen state, importance and type, and offer to clear them', async () => {
+  it('should filter by the unseen, importance and type, and offer to clear them', async () => {
     await renderApp('#/categoria/cat-recetas');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Vistos' }));
-    expect(screen.getByText('Pan de masa madre sin amasar, paso a paso')).toBeTruthy();
-    expect(screen.queryByText('Tarta de queso al horno sin base')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: /^No vistos/ }));
+    expect(screen.queryByText('Pan de masa madre sin amasar, paso a paso')).toBeNull();
+    expect(screen.getByText('Tarta de queso al horno sin base')).toBeTruthy();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Vistos' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^No vistos/ }));
     await fireEvent.click(screen.getByRole('button', { name: 'Importantes' }));
     expect(screen.getByText('Tarta de queso al horno sin base')).toBeTruthy();
     expect(screen.queryByText('Crema de calabaza asada con comino y yogur')).toBeNull();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Artículo' }));
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Tipo' }), {
+      target: { value: 'article' },
+    });
     expect(await screen.findByText('Nada con estos filtros')).toBeTruthy();
   });
 
@@ -245,7 +247,7 @@ describe('All', () => {
       target: { value: 'zzzz' },
     });
 
-    expect(await screen.findByText('Nada con estos filtros')).toBeTruthy();
+    expect(await screen.findByText('Nada para «zzzz»')).toBeTruthy();
   });
 });
 
