@@ -32,6 +32,22 @@ describe('Detail screen', () => {
     expect(screen.getByRole('button', { name: /Categoría: Recetas › Postres/ })).toBeTruthy();
   });
 
+  it('should not repeat the title taken from the caption at the start of the text', async () => {
+    await renderApp(flan);
+
+    const summary = await screen.findByText(/Ingredientes:/);
+    expect(summary.textContent?.trimStart().startsWith('Ingredientes:')).toBe(true);
+    expect(screen.getAllByText(FLAN)).toHaveLength(1);
+  });
+
+  it('should show the whole text when the title was typed by the user', async () => {
+    const { service } = await renderApp(flan);
+    await service.setTitle('item-flan', 'Postre fácil');
+
+    const summary = await screen.findByText(/Ingredientes:/);
+    await waitFor(() => expect(summary.textContent?.startsWith(FLAN)).toBe(true));
+  });
+
   it('should keep the line breaks of the caption as plain text', async () => {
     await renderApp(flan);
 

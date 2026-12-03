@@ -72,7 +72,8 @@ export function seedItems(now: number): ItemDetail[] {
         source: 'instagram',
         origin: '@lacocinadeinma',
         type: 'reel',
-        description: 'Cuatro huevos, leche y caramelo en el microondas. Reposa dos horas.',
+        description:
+          'Flan de huevo en cinco minutos, sin horno Cuatro huevos, leche y caramelo en el microondas. Reposa dos horas.',
         summary:
           'Flan de huevo en cinco minutos, sin horno\n\nIngredientes:\n- 4 huevos\n- 400 ml de leche\n- caramelo líquido\n\nMicroondas a media potencia y dos horas en la nevera.',
         thumbnail: { tone: 4 },

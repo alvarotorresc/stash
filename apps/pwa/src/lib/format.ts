@@ -35,3 +35,26 @@ export function timeAgo(timestamp: number, now: number): string {
 export function openOriginal(url: string): void {
   if (url !== 'about:blank') window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The text of a link without its title. When the title was taken from the first line of the text
+ * (the caption of a reel), that line would show twice, so it is left out when shown. A title the
+ * user typed never matches, so the text shows whole. The stored data is not touched.
+ */
+export function withoutTitle(text: string, item: Pick<Item, 'title' | 'customTitle'>): string {
+  if (item.customTitle) return text;
+  const clipped = /…\s*$/.test(item.title);
+  const words = item.title.replace(/…\s*$/, '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return text;
+  const start = new RegExp(`^\\s*${words.map(escapeRegExp).join('\\s+')}`);
+  const match = start.exec(text);
+  if (!match) return text;
+  let rest = text.slice(match[0].length);
+  // A clipped title ends mid-line: the rest of that line goes with it.
+  if (clipped)
+    rest = rest.includes('\n') ? rest.slice(rest.indexOf('\n')) : rest.replace(/^\S+/, '');
+  else if (!clipped && /^\S/.test(rest)) return text;
+  return rest.replace(/^[\s,;:.\-–—·]+/, '');
+}

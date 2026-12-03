@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button, EmptyState, Icon, InlineNotice } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
-  import { SOURCE_LABELS, timeAgo } from '../lib/format';
+  import { SOURCE_LABELS, timeAgo, withoutTitle } from '../lib/format';
   import type { Item, ItemDetail } from '../lib/service';
   import { toHttpUrl } from '../share';
   import DetailBar from './detail/DetailBar.svelte';
@@ -37,7 +37,8 @@
   });
 
   // Plain text, never HTML. Until the full text arrives the short description stands in.
-  const text = $derived(loaded ? summary || (item?.description ?? '') : (item?.description ?? ''));
+  const full = $derived(loaded ? summary || (item?.description ?? '') : (item?.description ?? ''));
+  const text = $derived(item ? withoutTitle(full, item) : full);
   const href = $derived(item ? toHttpUrl(item.url) : null);
   const unreadable = $derived(item?.status === 'unreadable');
   const path = $derived(item ? app.categoryPath(item.categoryId) : undefined);
