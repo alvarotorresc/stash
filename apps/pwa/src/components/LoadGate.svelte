@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Button, InlineNotice, LoadingRows } from '@stash/ui';
+  import { Button, InlineNotice } from '@stash/ui';
+  import Opening from './Opening.svelte';
   import { useApp } from '../lib/app.svelte';
 
   /** Shows the loading and failure states of the first load; the screen only draws what is ready. */
@@ -8,13 +9,6 @@
   const app = useApp();
 </script>
 
-{#if !app.online}
-  <div class="notice">
-    <InlineNotice icon="cloud_off" title="Sin conexión">
-      Puedes consultar lo ya descargado. Para cambiar algo hace falta red.
-    </InlineNotice>
-  </div>
-{/if}
 {#if app.loadFailed}
   <div class="notice">
     <InlineNotice icon="cloud_off" title="No se han podido cargar tus guardados">
@@ -23,7 +17,7 @@
     <Button onclick={() => app.refresh()}>Reintentar</Button>
   </div>
 {:else if app.loading && app.items.length === 0}
-  <LoadingRows />
+  <Opening />
 {:else}
   {@render children()}
 {/if}
