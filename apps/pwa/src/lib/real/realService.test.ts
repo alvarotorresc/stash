@@ -625,8 +625,12 @@ describe('createRealService', () => {
       });
     });
 
-    it('should still export an item discarded in an earlier version, with its tag names', async () => {
-      const { backend, service, stash, factory } = await signedUp();
+    /** Writes what the previous version left: a tag and an item it had discarded with that tag. */
+    async function addDiscarded({
+      backend,
+      stash,
+      factory,
+    }: Pick<Awaited<ReturnType<typeof signedUp>>, 'backend' | 'stash' | 'factory'>) {
       const key = await createIndexedDbDataKeyStore({ indexedDB: factory }).load();
       if (key === null) throw new Error('no data key');
       const plaintext = (json: object) => {
@@ -674,6 +678,11 @@ describe('createRealService', () => {
         body: JSON.stringify({ operations }),
       });
       await stash.refresh();
+    }
+
+    it('should still export an item discarded in an earlier version, with its tag names', async () => {
+      const { backend, service, stash, factory } = await signedUp();
+      await addDiscarded({ backend, stash, factory });
 
       const data = JSON.parse(await (await service.exportAll()).text()) as {
         items: unknown[];
@@ -684,6 +693,27 @@ describe('createRealService', () => {
         items: data.items.length,
         discarded: data.discarded.map(({ url, tags }) => ({ url, tags })),
       }).toEqual({ items: 0, discarded: [{ url: URL_A, tags: ['cocina'] }] });
+    });
+
+    it('should count the discarded items, export only them and delete them for good', async () => {
+      const { backend, service, stash, factory } = await signedUp();
+      await service.save(URL_B);
+      expect(await service.discardedCount()).toBe(0);
+      await addDiscarded({ backend, stash, factory });
+
+      expect(await service.discardedCount()).toBe(1);
+      const data = JSON.parse(await (await service.exportDiscarded()).text()) as {
+        discarded: { url: string; tags: string[] }[];
+        items?: unknown;
+      };
+      expect({
+        discarded: data.discarded.map(({ url, tags }) => ({ url, tags })),
+        items: data.items,
+      }).toEqual({ discarded: [{ url: URL_A, tags: ['cocina'] }], items: undefined });
+
+      expect(await service.deleteDiscarded()).toBe(1);
+      expect(await service.discardedCount()).toBe(0);
+      expect((await service.listItems()).map((entry) => entry.url)).toEqual([URL_B]);
     });
 
     it('should export the thumbnail as base64, and null when there is none', async () => {

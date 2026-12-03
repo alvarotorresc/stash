@@ -40,18 +40,65 @@
   let changingPassword = $state(false);
   let passwordChanged = $state(false);
 
+  function download(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function exportAll() {
     exportFailed = false;
     try {
-      const blob = await app.service.exportAll();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'stash.json';
-      link.click();
-      URL.revokeObjectURL(url);
+      download(await app.service.exportAll(), 'stash.json');
     } catch {
       exportFailed = true;
+    }
+  }
+
+  // Saved items the previous version had discarded: hidden until the person deletes them.
+  let discarded = $state(0);
+  let clearing = $state(false);
+  const what = $derived(
+    discarded === 1 ? '1 guardado descartado' : `${discarded} guardados descartados`,
+  );
+  let clearBusy = $state(false);
+  let clearFailed = $state(false);
+
+  // Asked for when the screen opens and after each change: a sync can migrate or find more.
+  $effect(() => {
+    void app.items;
+    void app.service.discardedCount().then((count) => (discarded = count));
+  });
+
+  async function exportDiscarded() {
+    exportFailed = false;
+    try {
+      download(await app.service.exportDiscarded(), 'stash-descartados.json');
+    } catch {
+      exportFailed = true;
+    }
+  }
+
+  function openClear() {
+    clearFailed = false;
+    clearing = true;
+  }
+
+  async function confirmClear() {
+    if (clearBusy) return;
+    clearBusy = true;
+    clearFailed = false;
+    try {
+      await app.service.deleteDiscarded();
+      discarded = await app.service.discardedCount();
+      clearing = false;
+    } catch {
+      clearFailed = true;
+    } finally {
+      clearBusy = false;
     }
   }
 
@@ -151,6 +198,23 @@
       onclick={openDelete}
     />
   </SettingsGroup>
+  {#if discarded > 0}
+    <SettingsGroup title="Versión anterior">
+      <SettingsRow icon="inbox" label={`Tienes ${what} de la versión anterior.`} />
+      <SettingsRow
+        icon="download"
+        label="Exportar"
+        description="Un archivo solo con esos guardados."
+        onclick={exportDiscarded}
+      />
+      <SettingsRow
+        icon="delete"
+        label="Borrar"
+        description="Pide confirmación. No se puede deshacer."
+        onclick={openClear}
+      />
+    </SettingsGroup>
+  {/if}
   {#if exportFailed}
     <p class="error" role="alert">No se ha podido preparar el archivo. Vuelve a intentarlo.</p>
   {/if}
@@ -166,6 +230,21 @@
     passwordChanged = true;
   }}
 />
+
+<Dialog open={clearing} title="Borrar descartados" onclose={() => (clearing = false)}>
+  <div class="del">
+    <p>
+      Se borran {what} de la versión anterior, de este dispositivo y del servidor. No se puede deshacer.
+    </p>
+    {#if clearFailed}
+      <p class="error" role="alert">No se han podido borrar. Comprueba la conexión.</p>
+    {/if}
+    <div class="acts">
+      <Button onclick={() => (clearing = false)}>Cancelar</Button>
+      <Button variant="danger" unavailable={clearBusy} onclick={confirmClear}>Borrar</Button>
+    </div>
+  </div>
+</Dialog>
 
 <Dialog open={deleting} title="Borrar la cuenta" onclose={() => (deleting = false)}>
   <form class="del" onsubmit={confirmDelete}>
@@ -217,6 +296,10 @@
     margin: 0;
     color: var(--muted);
     font-size: var(--fs-help);
+  }
+  .del .error {
+    margin: 0;
+    color: var(--danger);
   }
   .acts {
     display: flex;
