@@ -93,6 +93,19 @@ describe('readExtract', () => {
     });
   });
 
+  it('should keep the line breaks of a long Instagram caption', () => {
+    const url = 'https://www.instagram.com/reel/abc/';
+    const caption = `Tarta de queso\n\nIngredientes:\n${'- ingrediente\n'.repeat(120)}\nHorno 25 min.`;
+    const html = `<html><head><meta property="og:title" content="Tarta"><meta property="og:description" content="${caption}"></head></html>`;
+
+    const description = readExtract({ kind: 'instagram', page: doc(url, html) }, url).preview
+      ?.description;
+
+    expect(description?.startsWith('Tarta de queso\n\nIngredientes:\n- ingrediente\n')).toBe(true);
+    expect(description?.endsWith('\n\nHorno 25 min.')).toBe(true);
+    expect(description?.length).toBeGreaterThan(1000);
+  });
+
   describe('TikTok', () => {
     const url = 'https://www.tiktok.com/@ana/video/7378294254344342827';
     const state = {

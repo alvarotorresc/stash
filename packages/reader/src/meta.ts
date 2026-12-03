@@ -1,4 +1,4 @@
-import { normalizeText, truncate } from './text';
+import { normalizeParagraphs, normalizeText, truncate } from './text';
 import { resolveHttpUrl, resolvePublicHttpUrl } from './url';
 
 export interface PageMeta {
@@ -12,7 +12,8 @@ export interface PageMeta {
 }
 
 const MAX_SHORT = 300;
-const MAX_LONG = 1000;
+/** Room for the caption of a recipe: long enough for a full one, short enough to stay cheap. */
+export const MAX_DESCRIPTION = 5000;
 
 /**
  * Trims, collapses whitespace, removes control and bidi characters and caps the length of a value
@@ -23,6 +24,19 @@ export function cleanText(value: string | null | undefined, max = MAX_SHORT): st
   const text = normalizeText(value.replace(/\n/g, ' '));
   if (!text) return null;
   return truncate(text, max);
+}
+
+/**
+ * Like `cleanText` for a description: it keeps the line breaks and paragraphs, so a caption with a
+ * list of ingredients still reads as one. It is plain text, never HTML.
+ */
+export function cleanDescription(
+  value: string | null | undefined,
+  max = MAX_DESCRIPTION,
+): string | null {
+  if (!value) return null;
+  const text = normalizeParagraphs(value);
+  return text ? truncate(text, max) : null;
 }
 
 /** Normalizes a date to ISO 8601, or `null` if it does not parse. */
@@ -61,9 +75,8 @@ export function extractMeta(doc: Document, baseUrl: string): PageMeta {
     title: cleanText(
       first(meta, ['og:title', 'twitter:title']) ?? doc.querySelector('title')?.textContent,
     ),
-    description: cleanText(
+    description: cleanDescription(
       first(meta, ['og:description', 'twitter:description', 'description']),
-      MAX_LONG,
     ),
     // `article:author` is often a profile URL rather than a name.
     author: author && /^https?:\/\//i.test(author) ? null : cleanText(author),

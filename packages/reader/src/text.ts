@@ -17,6 +17,23 @@ export function normalizeText(text: string): string {
     .join('\n');
 }
 
+/**
+ * Like `normalizeText` but keeps the paragraphs: line breaks stay, a run of blank lines becomes a
+ * single blank line, and the text is trimmed. Whitespace inside a line is still collapsed and
+ * control and bidi characters are still removed.
+ */
+export function normalizeParagraphs(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line.replace(/\s+/g, ' ').replace(UNSAFE_CHARACTERS, '').replace(/ +/g, ' ').trim(),
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /** Caps `text` at `max` UTF-16 units, ellipsis included, without splitting a surrogate pair. */
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;

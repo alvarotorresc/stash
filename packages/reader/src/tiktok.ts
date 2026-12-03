@@ -1,14 +1,13 @@
 import { parseHtmlPage } from './dom';
 import { ReaderInputError } from './errors';
 import { exceedsInputLimit, headOf } from './limits';
-import { cleanText } from './meta';
+import { cleanDescription, cleanText } from './meta';
 import { safely } from './result';
 import type { ReaderIssue, ReaderResult } from './types';
 import { resolvePublicHttpUrl } from './url';
 
 /** Longest title taken from the caption of a video. */
 const MAX_TITLE = 120;
-const MAX_DESCRIPTION = 1000;
 
 type Json = Record<string, unknown>;
 
@@ -113,7 +112,7 @@ export function parseTikTok(oembed: unknown, url: string, pageHtml?: string): Re
       url: href,
       canonicalUrl: href,
       title: cleanText(caption, MAX_TITLE) ?? (author ? `${author} on TikTok` : null),
-      description: cleanText(caption, MAX_DESCRIPTION),
+      description: cleanDescription(caption),
       author,
       siteName: 'TikTok',
       imageUrl: resolvePublicHttpUrl(text(data?.thumbnail_url) ?? video.imageUrl, href),
