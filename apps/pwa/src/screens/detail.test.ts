@@ -325,6 +325,7 @@ describe('Detail actions', () => {
 
     await waitFor(() => expect(app.item('item-despensa')).toBeUndefined());
     await waitFor(() => expect(app.router.route.name).toBe('all'));
+    expect(await screen.findByText('Borrado')).toBeTruthy();
     await fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }));
     await waitFor(() => expect(app.item('item-despensa')).toBeDefined());
   });

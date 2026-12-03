@@ -216,9 +216,9 @@ export class AppState {
     return this.#withUndo('Marcado sin ver', () => this.service.setRead(id, false));
   }
 
-  /** Discarding deletes the item; Deshacer brings it back. */
+  /** Deletes the item; Deshacer brings it back. */
   async discard(id: string): Promise<boolean> {
-    const done = await this.#withUndo('Descartado', () => this.service.deleteItem(id));
+    const done = await this.#withUndo('Borrado', () => this.service.deleteItem(id));
     if (done) feedback('delete');
     return done;
   }

@@ -96,7 +96,7 @@ describe('UndoToast', () => {
     const { rerender } = render(UndoToast, { toast: first, onundo: () => {}, onexpire });
 
     await vi.advanceTimersByTimeAsync(4000);
-    await rerender({ toast: { id: 2, message: 'Descartado' } });
+    await rerender({ toast: { id: 2, message: 'Borrado' } });
     await vi.advanceTimersByTimeAsync(4000);
     expect(onexpire).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
