@@ -15,6 +15,7 @@ export default defineConfig({
       // The self-hosted fonts too, so the app looks the same offline.
       injectManifest: { globPatterns: ['**/*.{js,css,html,woff2}'] },
       manifest: {
+        id: '/',
         name: 'Stash',
         short_name: 'Stash',
         description: 'One ordered drawer for everything you save for later.',
@@ -27,8 +28,8 @@ export default defineConfig({
         // Chrome on Android needs PNG icons at 192 and 512 to install the app,
         // and the share sheet only lists installed apps.
         icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           {
             src: '/icons/icon-maskable-512.png',
             sizes: '512x512',
