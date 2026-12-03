@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { Button, EmptyState, ScreenTitle, Shelf } from '@stash/ui';
+  import { Button, IconButton, ScreenTitle, Shelf } from '@stash/ui';
   import LoadGate from '../components/LoadGate.svelte';
   import { useApp } from '../lib/app.svelte';
   import { savedCount } from '../lib/format';
   import { categoryTree } from '../lib/views';
+  import CategoriesEmpty from './categories/CategoriesEmpty.svelte';
   import TabLayout from './TabLayout.svelte';
 
   const app = useApp();
   const tree = $derived(categoryTree(app.categories, app.items));
   const total = $derived(tree.reduce((sum, node) => sum + node.count, 0));
   const unseen = $derived(tree.reduce((sum, node) => sum + node.unseen, 0));
+  const manage = () => app.router.go({ name: 'manage' });
 
   /** Thumbnails for the cover of a category, from what is in it or in its subcategories. */
   function covers(id: string, subIds: string[]) {
@@ -22,19 +24,25 @@
 </script>
 
 <TabLayout active="categories">
-  <ScreenTitle
-    title="Categorías"
-    subtitle={`${savedCount(total)} en ${tree.length} ${tree.length === 1 ? 'categoría' : 'categorías'} · ${unseen} sin ver`}
-  />
-  <div class="edit">
-    <Button onclick={() => app.router.go({ name: 'manage' })}>Editar</Button>
+  <div class="top">
+    <ScreenTitle
+      title="Categorías"
+      subtitle={tree.length === 0
+        ? undefined
+        : `${savedCount(total)} en ${tree.length} ${tree.length === 1 ? 'categoría' : 'categorías'} · ${unseen} sin ver`}
+    />
+    {#if tree.length > 0}
+      <div class="edit"><IconButton icon="pencil" label="Editar" onclick={manage} /></div>
+    {/if}
   </div>
   <LoadGate>
     {#if tree.length === 0}
-      <EmptyState
-        title="Aún no hay categorías"
-        text="Crea la primera al colocar un guardado, o desde Editar."
-      />
+      <CategoriesEmpty
+        title="Todavía no hay categorías"
+        text="Crea una para empezar a ordenar. Lo que guardes antes irá a la Bandeja."
+      >
+        <Button variant="primary" icon="add" onclick={manage}>Crear categoría</Button>
+      </CategoriesEmpty>
     {:else}
       <div class="shelves">
         {#each tree as node (node.category.id)}
@@ -64,15 +72,27 @@
 </TabLayout>
 
 <style>
-  .edit {
+  .top {
     display: flex;
-    justify-content: flex-end;
-    padding: 0 12px 8px;
+    gap: 8px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding-right: 12px;
+  }
+  .edit {
+    flex: none;
+    padding-top: 8px;
   }
   .shelves {
     display: flex;
     flex-direction: column;
     gap: 16px;
     padding: 0 12px;
+    animation: fade-in var(--dur-fast) var(--ease-out);
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
   }
 </style>
