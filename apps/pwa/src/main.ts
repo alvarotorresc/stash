@@ -4,6 +4,7 @@ import { createWebStorageSessionStore } from '@stash/core';
 import '@stash/ui/styles.css';
 import App from './App.svelte';
 import { AppState } from './lib/app.svelte';
+import { unlockFeedback } from './lib/feedback';
 import { createRealService } from './lib/real/realService';
 import type { StashService } from './lib/service';
 
@@ -31,5 +32,9 @@ async function createService(): Promise<StashService> {
 }
 
 const app = new AppState(await createService());
+
+// Any tap can start the audio for feedback, so the first sound is not lost to the
+// browser's autoplay rules. It does nothing while the sounds switch is off.
+document.addEventListener('pointerdown', () => unlockFeedback(), { passive: true });
 
 mount(App, { target, props: { app } });
