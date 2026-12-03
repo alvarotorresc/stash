@@ -333,7 +333,7 @@ describe('Motion', () => {
           media: query,
           addEventListener: () => {},
           removeEventListener: () => {},
-        }) as MediaQueryList,
+        }) as unknown as MediaQueryList,
     );
 
   beforeEach(() => {
