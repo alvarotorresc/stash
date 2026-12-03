@@ -175,16 +175,37 @@
   /* Touch target. */
   --target: 48px;
 
-  /* Motion: only transform and opacity move. */
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Motion: only transform and opacity move. Values from the approved
+   * design (design/v3/vida-d2.html). Mirrored in motion.ts. */
   --dur-press: 100ms;
+  --dur-leave: 100ms;
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-gap: 220ms;
+  --dur-slow: 260ms;
+  --dur-vt: 240ms;
+  --dur-vt-out: 180ms;
+  --dur-hold: 240ms;
+  --dur-highlight: 900ms;
+  --dur-pulse: 1200ms;
+  --dur-moment: 640ms;
+  --dur-undo: 5000ms;
+  --stagger: 60ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --shift-s: 6px;
+  --shift-m: 16px;
+  --sheet-y: 100%;
+  --sheet-o0: 1;
   --dur-sheet-in: 260ms;
   --dur-sheet-out: 200ms;
   --dur-toast: 200ms;
   --dur-fade: 160ms;
   --dur-collapse: 220ms;
   --dur-lift: 150ms;
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --press-scale: 0.97;
   --lift-scale: 1.02;
 }
@@ -194,6 +215,19 @@
   :root {
     --press-scale: 1;
     --lift-scale: 1;
+    --dur-press: 80ms;
+    --dur-leave: 80ms;
+    --dur-fast: 120ms;
+    --dur-base: 120ms;
+    --dur-slow: 120ms;
+    --dur-vt: 120ms;
+    --dur-vt-out: 120ms;
+    --dur-moment: 200ms;
+    --dur-gap: 120ms;
+    --shift-s: 0px;
+    --shift-m: 0px;
+    --sheet-y: 0%;
+    --sheet-o0: 0;
     --dur-sheet-in: 120ms;
     --dur-sheet-out: 120ms;
     --dur-toast: 120ms;
