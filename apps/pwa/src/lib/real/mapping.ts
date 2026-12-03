@@ -2,12 +2,14 @@
  * From the synced model (`ItemView`) to what the screens show. Pure functions: the
  * real service passes in what they need, such as the thumbnail URL.
  */
-import type { CategoryView, ItemFilters, ItemView } from '@stash/core/sync';
-import { sanitizeStoredHtml } from '@stash/reader';
-import type { SanitizedHtml, Tone } from '@stash/ui';
-import type { Category, Item, ItemContent, ItemDetail, SearchFilters } from '../service';
+import type { Category as SyncCategory, ItemView } from '@stash/core/sync';
+import { KIND_LABELS, type Tone } from '@stash/ui';
+import type { Category, Item, ItemDetail, ItemStatus } from '../service';
 
-const WORDS_PER_MINUTE = 200;
+/** The most of the link's text the detail screen keeps. */
+export const MAX_SUMMARY = 5000;
+/** The most of the description a card keeps: the screen shows two lines of it. */
+export const MAX_CARD_DESCRIPTION = 200;
 
 const host = (url: URL) => url.hostname.replace(/^www\./, '');
 
@@ -47,129 +49,71 @@ export function toneOf(id: string): Tone {
   return ((hash % 4) + 1) as Tone;
 }
 
+/** Cuts at `max` UTF-16 units with an ellipsis, without splitting a surrogate pair. */
+function cap(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let cut = max - 1;
+  const last = text.charCodeAt(cut - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
+  return `${text.slice(0, cut).trimEnd()}…`;
+}
+
+/** The description of a card: plain text on one line, cut short. The screen clamps it to two. */
+export function cardDescription(description: string | null | undefined): string {
+  return cap((description ?? '').replace(/\s+/g, ' ').trim(), MAX_CARD_DESCRIPTION);
+}
+
+/**
+ * The text the link brings: the extracted text when there is any (a post, an article), else the
+ * description (the caption of a reel). Plain text, line breaks kept, cut at `MAX_SUMMARY`.
+ */
+export function summaryOf(view: Pick<ItemView, 'content' | 'preview'>): string {
+  const text = view.content?.text.trim();
+  return cap(text || view.preview?.description?.trim() || '', MAX_SUMMARY);
+}
+
+function statusOf(view: ItemView): ItemStatus {
+  if (view.queued) return 'queued';
+  const { preview, content } = view;
+  // Read, and nothing came back: not even a title.
+  const empty = !preview?.title && !preview?.description && !content?.text;
+  return preview !== null && empty ? 'unreadable' : 'ready';
+}
+
 export function toItem(view: ItemView, thumbnail?: string): Item {
   return {
     id: view.id,
     url: safeHref(view.url),
     title: view.title,
+    customTitle: view.customTitle,
     source: view.source,
     origin: originOf(view),
     type: view.type,
+    typeLabel: KIND_LABELS[view.type],
+    description: cardDescription(view.preview?.description),
     starred: view.starred,
-    categoryId: view.categoryId,
+    // A category that no longer exists reads as the inbox.
+    categoryId: view.category?.id ?? null,
     note: view.note,
     read: view.read,
     savedAt: view.savedAt,
     readAt: view.readAt,
     queued: view.queued,
+    status: statusOf(view),
     thumbnail: thumbnail ? { src: thumbnail, tone: toneOf(view.id) } : { tone: toneOf(view.id) },
   };
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/**
- * HTML to render, always through the stored-HTML sanitizer right before it reaches
- * the screen, whatever its origin (fresh read, cache or another device). Content kept
- * without HTML (too large) shows its text, escaped, one paragraph per line. With the
- * item's URL, links saved against the app's own origin point back to the page.
- */
-export function renderableHtml(
-  content: { html?: string; text: string },
-  pageUrl?: string,
-): SanitizedHtml {
-  const html =
-    content.html ??
-    content.text
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => `<p>${escapeHtml(line)}</p>`)
-      .join('');
-  return sanitizeStoredHtml(html, pageUrl) as SanitizedHtml;
-}
-
-function readingMinutes(text: string): number {
-  const words = text.split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / WORDS_PER_MINUTE));
-}
-
-const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium' });
-const dateTimeFormat = new Intl.DateTimeFormat('es-ES', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
-
-/** "14 oct 2026, 18:02", or only the day when the source gives no time. */
-export function formatPublished(value: string | null): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return (value.includes('T') ? dateTimeFormat : dateFormat).format(date);
-}
-
-/** What the reading screen shows for an item, by what could be read of it. */
-export function toContent(view: ItemView, image?: string): ItemContent {
-  if (view.queued) return { kind: 'none' };
-  const content = view.content;
-  const picture = image ? { src: image, alt: '' } : undefined;
-  const readable =
-    content !== null && content.kind !== 'none' && !!(content.html || content.text.trim());
-  if (!readable) {
-    return {
-      kind: 'preview',
-      description: view.preview?.description ?? undefined,
-      image: picture,
-      // X and Reddit were read and gave nothing: they blocked it. Instagram and
-      // TikTok are always a preview; a web page without text keeps its preview and link.
-      blocked: content !== null && (view.source === 'x' || view.source === 'reddit'),
-    };
-  }
-  const html = renderableHtml(content, view.url);
-  const origin = originOf(view);
-  if (content.kind === 'tweet') {
-    const name = view.preview?.author ?? origin;
-    return {
-      kind: 'tweet',
-      author: { name, handle: origin },
-      html,
-      images: picture ? [picture] : [],
-      date: formatPublished(view.preview?.publishedAt ?? null),
-    };
-  }
-  if (content.kind === 'post') {
-    const author = view.preview?.author;
-    return { kind: 'reddit', meta: author ? `${origin} · ${author}` : origin, html };
-  }
-  return {
-    kind: 'article',
-    meta: `${origin} · ${readingMinutes(content.text)} min`,
-    image: picture,
-    html,
-  };
-}
-
 export function toDetail(view: ItemView, thumbnail?: string): ItemDetail {
-  return { ...toItem(view, thumbnail), content: toContent(view, thumbnail) };
+  return { ...toItem(view, thumbnail), summary: summaryOf(view) };
 }
 
-export function toCategory(view: CategoryView): Category {
-  return { id: view.id, name: view.name, count: view.count };
-}
-
-/** The screen's filters in the sync client's terms ("none" is no category). */
-export function toFilters(filters: SearchFilters): ItemFilters {
+export function toCategory(view: SyncCategory): Category {
   return {
-    query: filters.query,
-    read: filters.read,
-    starred: filters.starred,
-    source: filters.source,
-    categoryId: filters.category === 'none' ? null : filters.category,
+    id: view.id,
+    name: view.name,
+    parentId: view.parentId,
+    view: view.view,
+    order: view.order,
   };
 }

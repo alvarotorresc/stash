@@ -1,14 +1,11 @@
-import type { PasswordStrength } from '@stash/ui';
+import { KIND_LABELS, type PasswordStrength } from '@stash/ui';
 import {
   AccountError,
   ChangeError,
   type Category,
-  type Classification,
   type Item,
   type ItemDetail,
   type ItemType,
-  type SearchFilters,
-  type SearchResult,
   type Session,
   type Source,
   type StashService,
@@ -59,12 +56,6 @@ const fold = (value: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
 
-const plainText = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 function sourceOf(url: URL): Source {
   const host = url.hostname.replace(/^www\./, '');
   if (host === 'x.com' || host === 'twitter.com') return 'x';
@@ -94,7 +85,7 @@ export function createMockService(options: MockOptions = {}): StashService {
   const listeners = new Set<() => void>();
 
   let items: ItemDetail[] = seedItems(now());
-  let categories = SEED_CATEGORIES.map((category) => ({ ...category }));
+  let categories: Category[] = SEED_CATEGORIES.map((category) => ({ ...category }));
   let accounts: Account[] = [{ ...SEED_ACCOUNT, recoveryCode: 'K7QF2M9XWD4R8HTNC3PV6YJBQ5LA' }];
   let session: Session | null =
     (options.signedIn ?? true)
@@ -103,6 +94,8 @@ export function createMockService(options: MockOptions = {}): StashService {
   let remembered: string | null = session?.email ?? null;
   let online = options.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine);
   let nextId = 1;
+  /** The title the page gave, to go back to when a custom one is cleared. */
+  const extractedTitles = new Map<string, string>();
 
   const notify = () => listeners.forEach((listener) => listener());
   const wait = () =>
@@ -123,10 +116,16 @@ export function createMockService(options: MockOptions = {}): StashService {
     return item;
   }
 
-  function summary(detail: ItemDetail): Item {
-    const { content, ...item } = detail;
-    void content;
+  function card(detail: ItemDetail): Item {
+    const { summary, ...item } = detail;
+    void summary;
     return { ...item };
+  }
+
+  function findCategory(id: string) {
+    const found = categories.find((category) => category.id === id);
+    if (!found) throw new ChangeError('failed');
+    return found;
   }
 
   function signIn(email: string) {
@@ -162,11 +161,9 @@ export function createMockService(options: MockOptions = {}): StashService {
     for (const item of items) {
       if (!item.queued) continue;
       item.queued = false;
-      item.content = {
-        kind: 'preview',
-        description: 'Vista previa de la página guardada.',
-        blocked: false,
-      };
+      item.status = 'ready';
+      item.description = 'Vista previa de la página guardada.';
+      item.summary = item.description;
     }
   }
 
@@ -180,19 +177,6 @@ export function createMockService(options: MockOptions = {}): StashService {
   if (typeof window !== 'undefined' && options.online === undefined) {
     window.addEventListener('online', () => setOnline(true));
     window.addEventListener('offline', () => setOnline(false));
-  }
-
-  function snippetAround(text: string, at: number, length: number) {
-    const start = Math.max(0, at - 30);
-    const end = Math.min(text.length, at + length + 60);
-    return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
-  }
-
-  function bodyOf(item: ItemDetail) {
-    const content = item.content;
-    if (content.kind === 'preview') return content.description ?? '';
-    if (content.kind === 'none') return '';
-    return plainText(content.html);
   }
 
   return {
@@ -279,7 +263,7 @@ export function createMockService(options: MockOptions = {}): StashService {
 
     async listItems() {
       await wait();
-      return items.map(summary);
+      return items.map(card);
     },
 
     async getItem(id) {
@@ -292,7 +276,7 @@ export function createMockService(options: MockOptions = {}): StashService {
       await wait();
       const url = new URL(rawUrl);
       const existing = items.find((item) => item.url === url.href);
-      if (existing) return { ...summary(existing), alreadySaved: true };
+      if (existing) return { ...card(existing), alreadySaved: true };
       const source = sourceOf(url);
       const display = `${url.hostname.replace(/^www\./, '')}${url.pathname}`.replace(/\/$/, '');
       const item: ItemDetail = {
@@ -302,6 +286,11 @@ export function createMockService(options: MockOptions = {}): StashService {
         source,
         origin: originOf(url, source),
         type: typeOf(url, source),
+        typeLabel: KIND_LABELS[typeOf(url, source)],
+        customTitle: null,
+        description: online ? 'Vista previa de la página guardada.' : '',
+        summary: online ? 'Vista previa de la página guardada.' : '',
+        status: online ? 'ready' : 'queued',
         starred: false,
         categoryId: null,
         note: '',
@@ -310,21 +299,43 @@ export function createMockService(options: MockOptions = {}): StashService {
         readAt: null,
         queued: !online,
         thumbnail: { tone: ((nextId % 4) + 1) as 1 | 2 | 3 | 4 },
-        content: online
-          ? { kind: 'preview', description: 'Vista previa de la página guardada.', blocked: false }
-          : { kind: 'none' },
       };
       items = [item, ...items];
       notify();
-      return { ...summary(item), alreadySaved: false };
+      return { ...card(item), alreadySaved: false };
     },
 
-    async classify(id, change: Classification) {
+    async place(id, categoryId) {
       await wait();
       requireConnection();
       const item = find(id);
-      if (change.starred !== undefined) item.starred = change.starred;
-      if (change.categoryId !== undefined) item.categoryId = change.categoryId;
+      if (categoryId !== null) findCategory(categoryId);
+      item.categoryId = categoryId;
+      notify();
+    },
+
+    async setStarred(id, starred) {
+      await wait();
+      requireConnection();
+      find(id).starred = starred;
+      notify();
+    },
+
+    async setTitle(id, title) {
+      await wait();
+      requireConnection();
+      const item = find(id);
+      if (!extractedTitles.has(id)) extractedTitles.set(id, item.title);
+      const custom = title?.trim() || null;
+      item.customTitle = custom;
+      item.title = custom ?? extractedTitles.get(id) ?? item.title;
+      notify();
+    },
+
+    async setNote(id, note) {
+      await wait();
+      requireConnection();
+      find(id).note = note;
       notify();
     },
 
@@ -361,81 +372,79 @@ export function createMockService(options: MockOptions = {}): StashService {
       };
     },
 
-    async search(filters: SearchFilters) {
-      await wait();
-      const query = fold(filters.query.trim());
-      const results: SearchResult[] = [];
-      for (const item of items) {
-        if (filters.read !== 'all' && item.read !== filters.read) continue;
-        if (filters.starred !== 'all' && item.starred !== filters.starred) continue;
-        if (filters.source !== 'all' && item.source !== filters.source) continue;
-        if (filters.category === 'none' && item.categoryId !== null) continue;
-        if (
-          filters.category !== 'all' &&
-          filters.category !== 'none' &&
-          item.categoryId !== filters.category
-        ) {
-          continue;
-        }
-        if (!query) {
-          results.push({ item: summary(item) });
-          continue;
-        }
-        if (fold(item.title).includes(query)) {
-          results.push({ item: summary(item) });
-          continue;
-        }
-        const body = bodyOf(item);
-        const at = fold(body).indexOf(query);
-        if (at !== -1) {
-          results.push({ item: summary(item), snippet: snippetAround(body, at, query.length) });
-        }
-      }
-      return results.sort((a, b) => b.item.savedAt - a.item.savedAt);
-    },
-
     async listCategories() {
       await wait();
-      return categories.map((category): Category => ({
-        ...category,
-        count: items.filter((item) => item.categoryId === category.id).length,
-      }));
+      // Like the real one: by position (a stable sort keeps the creation order among equals).
+      return [...categories].sort((a, b) => a.order - b.order).map((category) => ({ ...category }));
     },
 
-    async createCategory(name) {
+    async createCategory(name, parentId = null) {
       await wait();
       requireConnection();
       const trimmed = name.trim();
-      const existing = categories.find((category) => fold(category.name) === fold(trimmed));
-      if (existing) return { ...existing, count: 0 };
-      const category = { id: `cat-new-${nextId++}`, name: trimmed };
-      categories = [...categories, category];
+      if (!trimmed) throw new ChangeError('failed');
+      if (parentId !== null && findCategory(parentId).parentId !== null) {
+        // A single level: a subcategory cannot have subcategories.
+        throw new ChangeError('failed');
+      }
+      const siblings = categories.filter((category) => category.parentId === parentId);
+      const existing = siblings.find((category) => fold(category.name) === fold(trimmed));
+      if (existing) return { ...existing };
+      const created: Category = {
+        id: `cat-new-${nextId++}`,
+        name: trimmed,
+        parentId,
+        view: 'list',
+        order: siblings.length === 0 ? 0 : Math.max(...siblings.map((entry) => entry.order)) + 1,
+      };
+      categories = [...categories, created];
       notify();
-      return { ...category, count: 0 };
+      return { ...created };
     },
 
     async renameCategory(id, name) {
       await wait();
       requireConnection();
-      categories = categories.map((category) =>
-        category.id === id ? { ...category, name: name.trim() } : category,
-      );
-      notify();
-    },
-
-    async deleteCategory(id) {
-      await wait();
-      requireConnection();
-      categories = categories.filter((category) => category.id !== id);
-      for (const item of items) if (item.categoryId === id) item.categoryId = null;
+      const trimmed = name.trim();
+      if (!trimmed) throw new ChangeError('failed');
+      findCategory(id).name = trimmed;
       notify();
     },
 
     async reorderCategories(ids) {
       await wait();
       requireConnection();
-      const byId = new Map(categories.map((category) => [category.id, category]));
-      categories = ids.map((id) => byId.get(id)).filter((category) => category !== undefined);
+      const first = findCategory(ids[0] ?? '');
+      const siblings = categories.filter((category) => category.parentId === first.parentId);
+      const valid =
+        ids.length === siblings.length &&
+        new Set(ids).size === ids.length &&
+        siblings.every((category) => ids.includes(category.id));
+      if (!valid) throw new ChangeError('failed');
+      ids.forEach((id, order) => {
+        findCategory(id).order = order;
+      });
+      notify();
+    },
+
+    async deleteCategory(id) {
+      await wait();
+      requireConnection();
+      findCategory(id);
+      const doomed = new Set([
+        id,
+        ...categories.filter((entry) => entry.parentId === id).map((entry) => entry.id),
+      ]);
+      categories = categories.filter((category) => !doomed.has(category.id));
+      for (const item of items)
+        if (item.categoryId && doomed.has(item.categoryId)) item.categoryId = null;
+      notify();
+    },
+
+    async setCategoryView(id, view) {
+      await wait();
+      requireConnection();
+      findCategory(id).view = view;
       notify();
     },
 

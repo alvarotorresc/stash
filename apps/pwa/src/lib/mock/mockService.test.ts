@@ -31,19 +31,12 @@ describe('mock service', () => {
     });
   });
 
-  it('should reject changes offline and keep search and reads working', async () => {
+  it('should reject changes offline and keep reads working', async () => {
     const service = createMockService({ online: false });
 
     await expect(service.setRead('item-despensa', true)).rejects.toThrow('offline');
-    expect(
-      await service.search({
-        query: 'despensa',
-        read: 'all',
-        starred: 'all',
-        source: 'all',
-        category: 'all',
-      }),
-    ).toHaveLength(1);
+    await expect(service.place('item-despensa', null)).rejects.toThrow('offline');
+    expect((await service.listItems()).length).toBeGreaterThan(0);
     expect(await service.getItem('nada')).toBeNull();
   });
 
@@ -75,34 +68,75 @@ describe('mock service', () => {
     }).toEqual({ gone: false, back: before });
   });
 
-  it('should filter by read, starred and category', async () => {
+  it('should place, star, retitle and annotate an item', async () => {
     const service = createMockService({ online: true });
-    const base = {
-      query: '',
-      read: 'all',
-      starred: 'all',
-      source: 'all',
-      category: 'all',
-    } as const;
 
-    const starred = await service.search({ ...base, starred: true });
-    const read = await service.search({ ...base, read: true });
-    const inbox = await service.search({ ...base, category: 'none' });
+    await service.place('item-via-verde', 'sub-postres');
+    await service.setStarred('item-via-verde', true);
+    await service.setTitle('item-via-verde', ' Ruta ');
+    await service.setNote('item-via-verde', 'a\nb');
+    const edited = await service.getItem('item-via-verde');
+    await service.setTitle('item-via-verde', null);
+    const cleared = await service.getItem('item-via-verde');
 
     expect({
-      starred: starred.every(({ item }) => item.starred) && starred.length > 0,
-      read: read.every(({ item }) => item.read) && read.length > 0,
-      inbox: inbox.every(({ item }) => item.categoryId === null) && inbox.length > 0,
-    }).toEqual({ starred: true, read: true, inbox: true });
+      edited: [edited?.categoryId, edited?.starred, edited?.title, edited?.note],
+      cleared: [cleared?.title, cleared?.customTitle],
+    }).toEqual({
+      edited: ['sub-postres', true, 'Ruta', 'a\nb'],
+      cleared: ['Vía Verde del Aceite: tramo de Jaén a Alcaudete en bici', null],
+    });
+    await expect(service.place('item-via-verde', 'nope')).rejects.toThrow('failed');
   });
 
-  it('should not duplicate a category with the same name', async () => {
+  it('should not duplicate a category with the same name at the same level', async () => {
     const service = createMockService({ online: true });
 
-    const category = await service.createCategory('casa');
+    const again = await service.createCategory('casa');
+    const nested = await service.createCategory('Casa', 'cat-recetas');
 
-    expect(category.id).toBe('cat-casa');
-    expect(await service.listCategories()).toHaveLength(5);
+    expect(again.id).toBe('cat-casa');
+    expect(nested.id).not.toBe('cat-casa');
+    expect(nested.parentId).toBe('cat-recetas');
+  });
+
+  it('should keep a single level of subcategories', async () => {
+    const service = createMockService({ online: true });
+
+    await expect(service.createCategory('Tartas', 'sub-postres')).rejects.toThrow('failed');
+    await expect(service.createCategory('Sola', 'missing')).rejects.toThrow('failed');
+    await expect(service.createCategory('  ')).rejects.toThrow('failed');
+  });
+
+  it('should rename, reorder inside a level and change the view', async () => {
+    const service = createMockService({ online: true });
+
+    await service.renameCategory('sub-pasta', 'Pastas');
+    await service.reorderCategories(['sub-pasta', 'sub-postres']);
+    await service.setCategoryView('cat-recetas', 'photos');
+    const list = await service.listCategories();
+
+    expect({
+      name: list.find((entry) => entry.id === 'sub-pasta')?.name,
+      orders: ['sub-pasta', 'sub-postres'].map((id) => list.find((e) => e.id === id)?.order),
+      view: list.find((entry) => entry.id === 'cat-recetas')?.view,
+    }).toEqual({ name: 'Pastas', orders: [0, 1], view: 'photos' });
+    await expect(service.reorderCategories(['cat-recetas', 'sub-pasta'])).rejects.toThrow('failed');
+    await expect(service.renameCategory('sub-pasta', ' ')).rejects.toThrow('failed');
+  });
+
+  it('should delete a category with its subcategories and send the items to the inbox', async () => {
+    const service = createMockService({ online: true });
+
+    await service.deleteCategory('cat-recetas');
+    const categories = (await service.listCategories()).map((entry) => entry.id);
+    const items = await service.listItems();
+
+    expect(categories.some((id) => ['cat-recetas', 'sub-postres', 'sub-pasta'].includes(id))).toBe(
+      false,
+    );
+    expect(items.find((item) => item.id === 'item-tarta')?.categoryId).toBeNull();
+    expect(items.find((item) => item.id === 'item-calabaza')?.categoryId).toBeNull();
   });
 
   it('should wait the configured latency', async () => {
