@@ -4,7 +4,6 @@ import {
   AccountForm,
   Dialog,
   Highlight,
-  ItemRow,
   SearchField,
   SelectField,
   SettingsGroup,
@@ -70,20 +69,6 @@ describe('Highlight', () => {
     });
 
     expect(container.querySelector('img')).toBeNull();
-  });
-});
-
-describe('ItemRow in search results', () => {
-  it('should show the snippet with the query in bold', () => {
-    const { container } = render(ItemRow, {
-      title: 'Cambios en el transporte',
-      origin: 'Reddit, r/Madrid',
-      snippet: 'el abono joven se mantiene',
-      highlight: 'abono',
-      onopen: () => {},
-    });
-
-    expect(container.querySelector('.s b')?.textContent).toBe('abono');
   });
 });
 

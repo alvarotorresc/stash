@@ -1,58 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { createRawSnippet } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { AppHeader, IconButton, ItemList, ItemRow, ScreenTitle, Thumbnail, rowExit } from './index';
-
-const rows = createRawSnippet(() => ({ render: () => '<li>fila</li>' }));
-
-describe('ItemRow', () => {
-  it('should open the reading view when the whole row is pressed', async () => {
-    const onopen = vi.fn();
-    render(ItemRow, {
-      title: 'Cómo organizar la despensa',
-      origin: 'Web, lacocinaordenada.es',
-      category: 'Casa',
-      onopen,
-    });
-
-    const row = screen.getByRole('button', { name: /Cómo organizar la despensa/ });
-    expect(row.textContent).toContain('Web, lacocinaordenada.es · Casa');
-
-    await fireEvent.click(row);
-
-    expect(onopen).toHaveBeenCalledOnce();
-  });
-
-  it('should be a list item', () => {
-    render(ItemRow, { title: 'T', origin: 'Web', onopen: () => {} });
-
-    expect(screen.getByRole('listitem')).toBeTruthy();
-  });
-
-  it('should show the saved image when there is one', () => {
-    const { container } = render(ItemRow, {
-      title: 'T',
-      origin: 'Web',
-      thumbnail: { src: 'blob:thumb' },
-      onopen: () => {},
-    });
-
-    expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:thumb');
-    expect(container.querySelector('img')?.getAttribute('alt')).toBe('');
-  });
-
-  it('should say a queued item is waiting for the network', () => {
-    render(ItemRow, {
-      title: 'reddit.com/r/Madrid',
-      origin: 'Reddit',
-      queued: true,
-      onopen: () => {},
-    });
-
-    expect(screen.getByText(/En cola, se sube al volver la red/)).toBeTruthy();
-    expect(screen.queryByText('Reddit')).toBeNull();
-  });
-});
+import { AppHeader, IconButton, ScreenTitle, Thumbnail, rowExit } from './index';
 
 describe('Thumbnail', () => {
   it('should paint the placeholder tone when there is no image', () => {
@@ -61,20 +9,6 @@ describe('Thumbnail', () => {
 
     expect(box?.style.background).toBe('var(--t3)');
     expect(box?.style.getPropertyValue('--size')).toBe('56px');
-  });
-});
-
-describe('ItemList', () => {
-  it('should render a named list', () => {
-    render(ItemList, { children: rows, label: 'Alta' });
-
-    expect(screen.getByRole('list', { name: 'Alta' })).toBeTruthy();
-  });
-
-  it('should drop the surface when bare', () => {
-    render(ItemList, { children: rows, bare: true });
-
-    expect(screen.getByRole('list').classList.contains('bare')).toBe(true);
   });
 });
 

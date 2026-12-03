@@ -1,4 +1,4 @@
-import type { Tone } from '@stash/ui';
+import type { SavedKind, SavedStatus, Tone } from '@stash/ui';
 
 /**
  * What the popup needs from Stash. Smaller than the PWA's service: the popup signs in, saves
@@ -46,12 +46,27 @@ export interface SaveResult extends SavedItem {
   alreadySaved: boolean;
 }
 
+/** A category or a subcategory, as the destination chips need it. */
+export interface CategoryOption {
+  id: string;
+  name: string;
+  /** Null for a top-level category. */
+  parentId: string | null;
+}
+
 /** A saved link as the list shows it. */
 export interface ListedItem {
   id: string;
   title: string;
   /** Domain, subreddit or account shown under the title. */
   origin: string;
+  /** Where it came from, for example "Reddit, r/askspain". */
+  source: string;
+  kind: SavedKind;
+  status: SavedStatus;
+  starred: boolean;
+  /** Seen. */
+  read: boolean;
   /** Saved without connection and waiting to upload. */
   queued: boolean;
   thumbnail: { src?: string; tone: Tone };
@@ -92,8 +107,11 @@ export interface PopupService {
    */
   savePendingLinks(): Promise<number>;
   classify(id: string, change: Classification): Promise<void>;
-  listCategories(): Promise<{ id: string; name: string }[]>;
-  /** Links still to read, newest first. */
+  /** Every category and subcategory, in the order the drawer shows them. */
+  listCategories(): Promise<CategoryOption[]>;
+  /** Marks a link as seen or not seen. */
+  setRead(id: string, read: boolean): Promise<void>;
+  /** Links not seen yet, newest first. */
   listItems(): Promise<ListedItem[]>;
   getItem(id: string): Promise<ItemDetail | null>;
 }

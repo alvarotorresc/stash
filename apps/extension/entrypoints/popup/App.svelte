@@ -3,20 +3,21 @@
   import {
     AccountForm,
     Button,
+    Chip,
     EmptyState,
     IconButton,
     Icon,
     InlineNotice,
-    ItemList,
-    ItemRow,
-    SelectField,
+    SavedCard,
     Spinner,
     SubpageBar,
     Thumbnail,
+    KIND_LABELS,
   } from '@stash/ui';
   import {
     AccountError,
     toHttpUrl,
+    type CategoryOption,
     type Classification,
     type ItemDetail,
     type ListedItem,
@@ -49,7 +50,7 @@
   let password = $state('');
   let error = $state<string | undefined>(undefined);
   let busy = $state(false);
-  let categories = $state<{ id: string; name: string }[]>([]);
+  let categories = $state<CategoryOption[]>([]);
   let saveFailed = $state(false);
   /** Where Volver goes from the list: the save, or nothing to go back to. */
   let home = $state<View>({ name: 'unsupported' });
@@ -159,10 +160,46 @@
     void service.classify(view.item.id, classification);
   }
 
-  const categoryOptions = $derived([
-    { value: '', label: 'Sin categoría' },
-    ...categories.map((category) => ({ value: category.id, label: category.name })),
-  ]);
+  const tops = $derived(categories.filter((category) => category.parentId === null));
+  const placeOf = (categoryId: string | null) => {
+    const chosen = categories.find((category) => category.id === categoryId);
+    const top = chosen?.parentId
+      ? categories.find((entry) => entry.id === chosen.parentId)
+      : chosen;
+    return { chosen, top, sub: chosen?.parentId ? chosen : undefined };
+  };
+  const subsOf = (topId: string | undefined) =>
+    categories.filter((category) => category.parentId === topId);
+  /** "Bandeja", "Recetas" or "Recetas › Postres": where the save went. */
+  const destination = (categoryId: string | null) => {
+    const { top, sub } = placeOf(categoryId);
+    if (!top) return 'la Bandeja';
+    return sub ? `${top.name} › ${sub.name}` : top.name;
+  };
+
+  /** Picking the one already chosen goes back one step: subcategory to category, category to Bandeja. */
+  function pickTop(item: SaveResult, id: string) {
+    const { top, sub } = placeOf(item.categoryId);
+    change({ categoryId: top?.id === id && !sub ? null : id });
+  }
+  function pickSub(item: SaveResult, id: string) {
+    const { top, sub } = placeOf(item.categoryId);
+    change({ categoryId: sub?.id === id ? (top?.id ?? null) : id });
+  }
+
+  async function toggleSeen(id: string, read: boolean) {
+    if (view.name !== 'list' || !view.items) return;
+    const mark = (value: boolean) => {
+      if (view.name !== 'list' || !view.items) return;
+      view = { ...view, items: view.items.map((i) => (i.id === id ? { ...i, read: value } : i)) };
+    };
+    mark(read);
+    try {
+      await service.setRead(id, read);
+    } catch {
+      mark(!read);
+    }
+  }
 
   const domainOf = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 
@@ -173,7 +210,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="popup">
+<div class="popup" class:flush={view.name === 'list' || view.name === 'reading'}>
   {#if view.name === 'list' || view.name === 'reading'}
     <!-- The list and the reading view bring their own bar. -->
   {:else}
@@ -213,7 +250,7 @@
     <InlineNotice icon="link_off" title="Esta página no se puede guardar">
       Stash guarda páginas web (las que empiezan por http o https).
     </InlineNotice>
-    <div class="acts"><Button block onclick={openList}>Ver mi lista</Button></div>
+    <div class="acts"><Button block onclick={openList}>Sin ver</Button></div>
   {:else if view.name === 'saving'}
     <h1 class="visually-hidden">Guardar página</h1>
     <div class="item" role="status">
@@ -233,40 +270,60 @@
     {/if}
   {:else if view.name === 'saved'}
     {@const item = view.item}
+    {@const place = placeOf(item.categoryId)}
+    {@const subs = subsOf(place.top?.id)}
     <h1 class="visually-hidden">Guardar página</h1>
     <div class="item">
       <Thumbnail src={item.thumbnail.src} tone={item.thumbnail.tone} size={56} />
       <div class="tx">
         <p class="state ok" role="status">
-          <Icon name="check" size={20} />{item.alreadySaved ? 'Ya estaba guardado' : 'Guardado'}
+          <Icon name="check" size={20} />{item.alreadySaved ? 'Ya estaba guardado' : 'Guardado'} en {destination(
+            item.categoryId,
+          )}
         </p>
         <p class="t">{item.title}</p>
         <p class="d">{item.domain}</p>
       </div>
     </div>
-    <div class="controls">
-      <button
-        type="button"
-        class="star"
-        aria-pressed={item.starred}
-        onclick={() => change({ starred: !item.starred })}
-      >
+
+    <section class="block" aria-labelledby="where">
+      <h2 id="where" class="h">Categoría</h2>
+      <div class="chips" role="group" aria-label="Categoría">
+        <Chip selected={place.top === undefined} onclick={() => change({ categoryId: null })}>
+          Bandeja
+        </Chip>
+        {#each tops as category (category.id)}
+          <Chip selected={place.top?.id === category.id} onclick={() => pickTop(item, category.id)}>
+            {category.name}
+          </Chip>
+        {/each}
+      </div>
+      {#if subs.length > 0}
+        <h2 class="h sub">Subcategoría</h2>
+        <div class="chips" role="group" aria-label="Subcategoría">
+          {#each subs as sub (sub.id)}
+            <Chip selected={place.sub?.id === sub.id} onclick={() => pickSub(item, sub.id)}>
+              {sub.name}
+            </Chip>
+          {/each}
+        </div>
+      {/if}
+      {#if !place.top}<p class="hint">Si no eliges nada, se queda en la Bandeja.</p>{/if}
+    </section>
+
+    <div class="chips">
+      <Chip icon="star" selected={item.starred} onclick={() => change({ starred: !item.starred })}>
         Importante
-      </button>
-      <SelectField
-        label="Categoría"
-        value={item.categoryId ?? ''}
-        options={categoryOptions}
-        onchange={(value) => change({ categoryId: value || null })}
-      />
+      </Chip>
     </div>
+
     <div class="acts">
-      <Button onclick={openList}>Ver mi lista</Button>
+      <Button onclick={openList}>Sin ver</Button>
       <Button variant="primary" onclick={onclose}>Listo</Button>
     </div>
     <a class="open" href={appUrl} target="_blank" rel="noopener noreferrer">Abrir Stash</a>
   {:else if view.name === 'list'}
-    <SubpageBar title="Pendientes" onback={() => (view = home)} />
+    <SubpageBar title="Sin ver" onback={() => (view = home)} />
     {#if view.failed}
       <InlineNotice icon="cloud_off" title="No se ha podido cargar la lista">
         Revisa la conexión y vuelve a intentarlo.
@@ -275,19 +332,24 @@
     {:else if view.items === null}
       <p class="state" role="status"><Spinner />Cargando…</p>
     {:else if view.items.length === 0}
-      <EmptyState title="No tienes nada pendiente" text="Lo que guardes aparece aquí." />
+      <EmptyState title="No tienes nada sin ver" text="Lo que guardes aparece aquí." />
     {:else}
-      <ItemList label="Pendientes">
+      <ul class="cards" aria-label="Sin ver">
         {#each view.items as listed (listed.id)}
-          <ItemRow
+          <SavedCard
+            kind={listed.kind}
             title={listed.title}
-            origin={listed.origin}
-            thumbnail={listed.thumbnail}
-            queued={listed.queued}
+            source={listed.source}
+            image={listed.thumbnail.src}
+            initial={listed.title.charAt(0).toUpperCase()}
+            seen={listed.read}
+            important={listed.starred}
+            status={listed.status}
             onopen={() => openItem(listed.id)}
+            ontoggleseen={(seen) => toggleSeen(listed.id, seen)}
           />
         {/each}
-      </ItemList>
+      </ul>
     {/if}
   {:else if view.name === 'reading'}
     {@const detail = view.detail}
@@ -307,7 +369,12 @@
         link={{ label: 'Abrir original', href: detail.url }}
       />
       <div class="read">
+        <div class="chips tags">
+          <Chip>{KIND_LABELS[detail.kind]}</Chip>
+          {#if detail.starred}<Chip icon="star" selected>Importante</Chip>{/if}
+        </div>
         <h1 class="title">{detail.title}</h1>
+        <p class="d">{detail.source}</p>
         {#if detail.summary}<p class="summary">{detail.summary}</p>{/if}
       </div>
     {/if}
@@ -324,15 +391,31 @@
     gap: 16px;
     padding: 8px 20px 20px;
   }
+  /* The list and the reading view run edge to edge under their own bar. */
+  .popup.flush {
+    padding: 0 0 16px;
+  }
+  .popup.flush > :global(:not(:first-child)) {
+    margin-inline: 20px;
+  }
+  .popup.flush > .cards {
+    margin-inline: 12px;
+  }
+  .popup.flush > .read {
+    margin-inline: 0;
+  }
   .hd-acts {
     display: flex;
     align-items: center;
   }
   .title {
-    margin: 0 0 8px;
-    font-size: var(--fs-body, 1rem);
+    margin: 12px 0 4px;
+    font-size: var(--fs-sheet-title);
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .summary {
+    margin-top: 12px;
     /* Plain text with the line breaks the link brought. */
     white-space: pre-line;
     overflow-wrap: anywhere;
@@ -341,6 +424,21 @@
     max-height: 420px;
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: 0 20px;
+  }
+  .tags {
+    margin-top: 4px;
+  }
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
+    max-height: 440px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
   }
   .hd {
     display: flex;
@@ -349,15 +447,15 @@
     margin-right: -12px;
   }
   .word {
-    font-size: var(--fs-word);
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font: 600 var(--fs-word) var(--font-serif);
+    letter-spacing: -0.01em;
   }
   p {
     margin: 0;
   }
   .lead,
-  .switch {
+  .switch,
+  .hint {
     color: var(--muted);
     font-size: var(--fs-help);
   }
@@ -391,17 +489,17 @@
     gap: 6px;
     color: var(--muted);
     font-size: var(--fs-label);
-    font-weight: 600;
+    font-weight: 700;
   }
   .ok {
-    color: var(--accent-text);
+    color: var(--ink);
   }
   .err {
     color: var(--danger);
   }
   .t {
-    font-size: var(--fs-title);
-    font-weight: 600;
+    font-size: var(--fs-card-title);
+    font-weight: 700;
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
@@ -409,24 +507,24 @@
     color: var(--muted);
     font-size: var(--fs-meta);
   }
-  .controls {
+  .block {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 8px;
   }
-  .star {
-    min-height: 44px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--ink);
-    font-size: 15px;
-    cursor: pointer;
+  .h {
+    margin: 0;
+    color: var(--muted);
+    font: 700 var(--fs-help) var(--font-sans);
+    letter-spacing: 0;
   }
-  .star[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--on-accent);
-    font-weight: 700;
+  .sub {
+    margin-top: 8px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-chip);
   }
   .acts {
     display: flex;
@@ -441,17 +539,17 @@
     justify-content: center;
     min-height: 48px;
     padding: 0 16px;
-    border: 1px solid var(--line-strong);
+    border: 1.5px solid var(--board);
     border-radius: var(--radius-control);
     color: var(--ink);
     font-size: var(--fs-button);
-    font-weight: 600;
+    font-weight: 700;
     text-decoration: none;
   }
   @media (hover: hover) and (pointer: fine) {
     .open:hover,
     .link:hover {
-      background: color-mix(in srgb, var(--ink) 6%, transparent);
+      background: var(--shelf);
     }
   }
 </style>

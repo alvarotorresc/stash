@@ -1,5 +1,7 @@
 import {
   AccountError,
+  type CategoryOption,
+  type ListedItem,
   type ItemDetail,
   type Page,
   type PopupService,
@@ -32,12 +34,29 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
   const tab = options.tab === undefined ? EXAMPLE_TAB : options.tab;
   const items: SavedItem[] = [];
   const pendingLinks = [...(options.pendingLinks ?? [])];
-  const categories = [
-    { id: 'cat-trabajo', name: 'Trabajo' },
-    { id: 'cat-casa', name: 'Casa' },
-    { id: 'cat-recetas', name: 'Recetas' },
-    { id: 'cat-madrid', name: 'Madrid' },
+  const categories: CategoryOption[] = [
+    { id: 'cat-trabajo', name: 'Trabajo', parentId: null },
+    { id: 'cat-casa', name: 'Casa', parentId: null },
+    { id: 'cat-recetas', name: 'Recetas', parentId: null },
+    { id: 'cat-postres', name: 'Postres', parentId: 'cat-recetas' },
+    { id: 'cat-cenas', name: 'Cenas', parentId: 'cat-recetas' },
+    { id: 'cat-madrid', name: 'Madrid', parentId: null },
   ];
+  /** Ids of the items marked as seen. */
+  const seen = new Set<string>();
+
+  const listed = (item: SavedItem): ListedItem => ({
+    id: item.id,
+    title: item.title,
+    origin: item.domain,
+    source: `Web, ${item.domain}`,
+    kind: 'article',
+    status: 'ready',
+    starred: item.starred,
+    read: seen.has(item.id),
+    queued: false,
+    thumbnail: item.thumbnail,
+  });
 
   const wait = () =>
     latency > 0 ? new Promise<void>((resolve) => setTimeout(resolve, latency)) : Promise.resolve();
@@ -97,24 +116,20 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
     },
     async listItems() {
       await wait();
-      return items.map((item) => ({
-        id: item.id,
-        title: item.title,
-        origin: item.domain,
-        queued: false,
-        thumbnail: item.thumbnail,
-      }));
+      return items.filter((item) => !seen.has(item.id)).map(listed);
+    },
+    async setRead(id, read) {
+      await wait();
+      if (!items.some((candidate) => candidate.id === id)) throw new Error(`Unknown item ${id}`);
+      if (read) seen.add(id);
+      else seen.delete(id);
     },
     async getItem(id): Promise<ItemDetail | null> {
       await wait();
       const item = items.find((candidate) => candidate.id === id);
       if (!item) return null;
       return {
-        id: item.id,
-        title: item.title,
-        origin: item.domain,
-        queued: false,
-        thumbnail: item.thumbnail,
+        ...listed(item),
         url: item.url,
         summary: 'Texto de ejemplo del artículo.',
       };

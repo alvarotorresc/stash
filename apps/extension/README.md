@@ -3,8 +3,9 @@
 Stash for the desktop browser: Chrome/Chromium and Firefox, both on Manifest V3, built with
 [WXT](https://wxt.dev) and Svelte.
 
-- **Popup**: logs in, saves the open tab and lets you classify it, and lists and reads what is
-  saved. It reads the page directly from the tab (address, title, meta tags and HTML) and turns
+- **Popup**: logs in, saves the open tab and lets you pick its category and subcategory (the
+  Bandeja when you pick nothing) and mark it as important, and lists the links not seen yet as
+  cards and reads them. It reads the page directly from the tab (address, title, meta tags and HTML) and turns
   the HTML into reader mode on the device, so the proxy is not asked for it. Saving a link that
   already exists says "Ya estaba guardado" and creates nothing.
 - **Context menu** ("Guardar en Stash") on any link: the page behind the link is not open, so only

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { createMockPopupService, EXAMPLE_TAB, type MockPopupOptions } from '../../lib/mock';
 import { AccountError } from '../../lib/service';
@@ -18,28 +18,56 @@ describe('Popup', () => {
   it('should save the open tab right away and offer to classify it', async () => {
     const { service } = renderPopup();
 
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
     expect(screen.getByText('Cómo organizar la despensa para no tirar comida')).toBeTruthy();
     expect(screen.getByText('lacocinaordenada.es')).toBeTruthy();
     const classify = vi.spyOn(service, 'classify');
 
+    // Nothing chosen: it says where it went, and Bandeja is the selected destination.
+    expect(screen.getByText(/Guardado en la Bandeja/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Bandeja' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(screen.getByText('Si no eliges nada, se queda en la Bandeja.')).toBeTruthy();
+
     const star = screen.getByRole('button', { name: 'Importante' });
     await fireEvent.click(star);
-    await fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'cat-casa' } });
-
     expect(classify).toHaveBeenCalledWith('item-1', { starred: true });
-    expect(classify).toHaveBeenCalledWith('item-1', { categoryId: 'cat-casa' });
     expect(star.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.queryByRole('combobox', { name: 'Etiquetas' })).toBeNull();
     await fireEvent.click(star);
     expect(classify).toHaveBeenLastCalledWith('item-1', { starred: false });
-    await fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: '' } });
+  });
+
+  it('should pick a category, then a subcategory, and step back by pressing them again', async () => {
+    const { service } = renderPopup();
+    await screen.findByText(/^Guardado en /);
+    const classify = vi.spyOn(service, 'classify');
+    const chip = (name: string) => screen.getByRole('button', { name });
+
+    expect(screen.queryByRole('group', { name: 'Subcategoría' })).toBeNull();
+    await fireEvent.click(chip('Recetas'));
+    expect(classify).toHaveBeenLastCalledWith('item-1', { categoryId: 'cat-recetas' });
+    expect(await screen.findByText(/Guardado en Recetas$/)).toBeTruthy();
+    expect(chip('Bandeja').getAttribute('aria-pressed')).toBe('false');
+
+    await fireEvent.click(chip('Postres'));
+    expect(classify).toHaveBeenLastCalledWith('item-1', { categoryId: 'cat-postres' });
+    expect(await screen.findByText('Guardado en Recetas › Postres')).toBeTruthy();
+
+    await fireEvent.click(chip('Postres'));
+    expect(classify).toHaveBeenLastCalledWith('item-1', { categoryId: 'cat-recetas' });
+    await fireEvent.click(chip('Recetas'));
+    expect(classify).toHaveBeenLastCalledWith('item-1', { categoryId: null });
+    expect(await screen.findByText(/Guardado en la Bandeja/)).toBeTruthy();
+
+    await fireEvent.click(chip('Casa'));
+    await fireEvent.click(chip('Bandeja'));
     expect(classify).toHaveBeenLastCalledWith('item-1', { categoryId: null });
   });
 
   it('should open Stash and close with Listo, the close button or Escape', async () => {
     const { onclose } = renderPopup();
-    await screen.findByText('Guardado');
+    await screen.findByText(/^Guardado en /);
 
     expect(screen.getByRole('link', { name: 'Abrir Stash' }).getAttribute('href')).toBe(
       'https://stash.alvarotc.com',
@@ -61,7 +89,7 @@ describe('Popup', () => {
     const save = vi.spyOn(service, 'save');
     render(App, { service, onclose: () => {} });
 
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
     expect(save).toHaveBeenCalledWith(tab);
   });
 
@@ -69,7 +97,7 @@ describe('Popup', () => {
     renderPopup({ latency: 20 });
 
     expect(await screen.findByText('Guardando…')).toBeTruthy();
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
   });
 
   it('should offer to retry when saving fails', async () => {
@@ -81,7 +109,7 @@ describe('Popup', () => {
     expect(await screen.findByText('No se ha podido guardar')).toBeTruthy();
     service.save = save;
     await fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
   });
 
   it('should explain that pages that are not web pages cannot be saved', async () => {
@@ -112,7 +140,7 @@ describe('Popup without a session', () => {
 
     await type('Contraseña', 'calabaza-asada-2026');
     await fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
   });
 
   it('should send people without an account to the web app to create one', async () => {
@@ -173,7 +201,7 @@ describe('Popup saved links', () => {
     await service.save({ url: EXAMPLE_TAB.url, title: EXAMPLE_TAB.title });
     render(App, { service, onclose: () => {} });
 
-    expect(await screen.findByText('Ya estaba guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Ya estaba guardado en /)).toBeTruthy();
   });
 
   it('should save the links waiting from the menu once unlocked, then the tab', async () => {
@@ -181,10 +209,10 @@ describe('Popup saved links', () => {
     const savePending = vi.spyOn(service, 'savePendingLinks');
     render(App, { service, onclose: () => {} });
 
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
     expect(savePending).toHaveBeenCalledOnce();
-    await fireEvent.click(screen.getByRole('button', { name: 'Ver mi lista' }));
-    expect(await screen.findByText('a.example')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Sin ver' }));
+    expect(await screen.findByText('Web, a.example')).toBeTruthy();
   });
 
   it('should still save the tab when the waiting links fail', async () => {
@@ -192,33 +220,64 @@ describe('Popup saved links', () => {
     service.savePendingLinks = () => Promise.reject(new Error('down'));
     render(App, { service, onclose: () => {} });
 
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
   });
 
   it('should open the list, read an item and go back', async () => {
     renderPopup();
-    await screen.findByText('Guardado');
+    await screen.findByText(/^Guardado en /);
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Ver mi lista' }));
-    expect(await screen.findByRole('heading', { name: 'Pendientes' })).toBeTruthy();
-    await fireEvent.click(screen.getByRole('button', { name: /Cómo organizar la despensa/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Sin ver' }));
+    expect(await screen.findByRole('heading', { name: 'Sin ver' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: EXAMPLE_TAB.title }));
 
     expect(await screen.findByText('Texto de ejemplo del artículo.')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /Abrir original/ })[0]?.getAttribute('href')).toBe(
       EXAMPLE_TAB.url,
     );
     await fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(await screen.findByRole('heading', { name: 'Pendientes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sin ver' })).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(await screen.findByText('Guardado')).toBeTruthy();
+    expect(await screen.findByText(/^Guardado en /)).toBeTruthy();
+  });
+
+  it('should mark a card as seen from the list and undo it when it fails', async () => {
+    const service = createMockPopupService();
+    const setRead = vi.spyOn(service, 'setRead');
+    render(App, { service, onclose: () => {} });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Sin ver' }));
+    const mark = await screen.findByRole('button', { name: /^Visto: / });
+    expect(mark.getAttribute('aria-pressed')).toBe('false');
+
+    await fireEvent.click(mark);
+    expect(setRead).toHaveBeenLastCalledWith('item-1', true);
+    await waitFor(() => expect(mark.getAttribute('aria-pressed')).toBe('true'));
+
+    setRead.mockRejectedValueOnce(new Error('down'));
+    await fireEvent.click(mark);
+    await waitFor(() => expect(mark.getAttribute('aria-pressed')).toBe('true'));
+  });
+
+  it('should show the kind and the star of a link when reading it', async () => {
+    const service = createMockPopupService();
+    render(App, { service, onclose: () => {} });
+    await screen.findByText(/^Guardado en /);
+    await fireEvent.click(screen.getByRole('button', { name: 'Importante' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Sin ver' }));
+
+    await fireEvent.click(await screen.findByRole('button', { name: EXAMPLE_TAB.title }));
+
+    expect(await screen.findByText('Artículo')).toBeTruthy();
+    expect(screen.getByText('Importante')).toBeTruthy();
+    expect(screen.getByText('Web, lacocinaordenada.es')).toBeTruthy();
   });
 
   it('should say when there is nothing pending', async () => {
     renderPopup({ tab: { url: 'chrome://extensions', title: 'Extensiones' } });
 
-    await fireEvent.click(await screen.findByRole('button', { name: 'Ver mi lista' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Sin ver' }));
 
-    expect(await screen.findByText('No tienes nada pendiente')).toBeTruthy();
+    expect(await screen.findByText('No tienes nada sin ver')).toBeTruthy();
   });
 
   it('should offer to retry when the list does not load', async () => {
@@ -226,13 +285,13 @@ describe('Popup saved links', () => {
     const list = service.listItems;
     service.listItems = () => Promise.reject(new Error('down'));
     render(App, { service, onclose: () => {} });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Ver mi lista' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Sin ver' }));
     expect(await screen.findByText('No se ha podido cargar la lista')).toBeTruthy();
 
     service.listItems = list;
     await fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
-    expect(await screen.findByText('No tienes nada pendiente')).toBeTruthy();
+    expect(await screen.findByText('No tienes nada sin ver')).toBeTruthy();
   });
 
   it('should say when an item is gone, and when it fails to load', async () => {
@@ -240,13 +299,13 @@ describe('Popup saved links', () => {
     await service.save({ url: 'https://a.example/', title: 'A' });
     service.getItem = () => Promise.resolve(null);
     render(App, { service, onclose: () => {} });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Ver mi lista' }));
-    await fireEvent.click(await screen.findByRole('button', { name: /a\.example/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Sin ver' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'A' }));
     expect(await screen.findByText('Este guardado ya no está')).toBeTruthy();
 
     service.getItem = () => Promise.reject(new Error('down'));
     await fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    await fireEvent.click(await screen.findByRole('button', { name: /a\.example/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'A' }));
     expect(await screen.findByText('Este guardado ya no está')).toBeTruthy();
   });
 
@@ -256,8 +315,8 @@ describe('Popup saved links', () => {
     const item = await service.getItem('item-1');
     service.getItem = () => Promise.resolve(item && { ...item, summary: 'Solo la vista previa' });
     render(App, { service, onclose: () => {} });
-    await fireEvent.click(await screen.findByRole('button', { name: 'Ver mi lista' }));
-    await fireEvent.click(await screen.findByRole('button', { name: /a\.example/ }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Sin ver' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'A' }));
 
     expect(await screen.findByText('Solo la vista previa')).toBeTruthy();
   });
@@ -266,7 +325,7 @@ describe('Popup saved links', () => {
 describe('Popup log out', () => {
   it('should log out and go back to the login', async () => {
     const { service } = renderPopup();
-    await screen.findByText('Guardado');
+    await screen.findByText(/^Guardado en /);
     const logout = vi.spyOn(service, 'logout');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
@@ -279,7 +338,7 @@ describe('Popup log out', () => {
     const service = createMockPopupService();
     service.logout = () => Promise.reject(new Error('gone'));
     render(App, { service, onclose: () => {} });
-    await screen.findByText('Guardado');
+    await screen.findByText(/^Guardado en /);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
