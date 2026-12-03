@@ -250,14 +250,11 @@ describe('Popup saved links', () => {
     expect(await screen.findByText('Este guardado ya no está')).toBeTruthy();
   });
 
-  it('should show a preview when the page could not be read', async () => {
+  it('should show the text of the link as the summary', async () => {
     const service = createMockPopupService();
     await service.save({ url: 'https://a.example/', title: 'A' });
     const item = await service.getItem('item-1');
-    service.getItem = () =>
-      Promise.resolve(
-        item && { ...item, content: { kind: 'preview', description: 'Solo la vista previa' } },
-      );
+    service.getItem = () => Promise.resolve(item && { ...item, summary: 'Solo la vista previa' });
     render(App, { service, onclose: () => {} });
     await fireEvent.click(await screen.findByRole('button', { name: 'Ver mi lista' }));
     await fireEvent.click(await screen.findByRole('button', { name: /a\.example/ }));

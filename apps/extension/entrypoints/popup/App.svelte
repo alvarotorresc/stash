@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import {
     AccountForm,
-    ArticleContent,
     Button,
     EmptyState,
     IconButton,
@@ -10,7 +9,6 @@
     InlineNotice,
     ItemList,
     ItemRow,
-    PreviewContent,
     SelectField,
     Spinner,
     SubpageBar,
@@ -309,19 +307,8 @@
         link={{ label: 'Abrir original', href: detail.url }}
       />
       <div class="read">
-        {#if detail.content.kind === 'article'}
-          <ArticleContent
-            source={detail.content.meta}
-            title={detail.title}
-            html={detail.content.html}
-          />
-        {:else}
-          <PreviewContent
-            title={detail.title}
-            description={detail.content.kind === 'preview' ? detail.content.description : undefined}
-            open={{ label: 'Abrir original', href: detail.url }}
-          />
-        {/if}
+        <h1 class="title">{detail.title}</h1>
+        {#if detail.summary}<p class="summary">{detail.summary}</p>{/if}
       </div>
     {/if}
   {/if}
@@ -340,6 +327,15 @@
   .hd-acts {
     display: flex;
     align-items: center;
+  }
+  .title {
+    margin: 0 0 8px;
+    font-size: var(--fs-body, 1rem);
+  }
+  .summary {
+    /* Plain text with the line breaks the link brought. */
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .read {
     max-height: 420px;

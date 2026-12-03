@@ -175,13 +175,13 @@ describe('saving the open tab', () => {
       domain: saved.domain,
       alreadySaved: saved.alreadySaved,
       extracted: backend.extracted.length,
-      kind: detail?.content.kind,
+      summary: detail?.summary.includes('garbanzos'),
     }).toEqual({
       title: 'La despensa',
       domain: 'blog.example.com',
       alreadySaved: false,
       extracted: 0,
-      kind: 'article',
+      summary: true,
     });
   });
 
@@ -293,26 +293,24 @@ describe('the list and the reading view', () => {
     expect(await service.listItems()).toEqual([]);
   });
 
-  it('should show an article sanitized, without scripts, handlers or images that load', async () => {
+  it('should show the text of an article as plain text, without markup', async () => {
     const { service, ids } = await withItems();
 
     const detail = await service.getItem(ids[0]!);
 
-    if (detail?.content.kind !== 'article') throw new Error('expected an article');
     expect({
-      url: detail.url,
-      meta: detail.content.meta.startsWith('blog.example.com · '),
-      clean: !/<script|onerror|\ssrc=/.test(detail.content.html),
-      text: detail.content.html.includes('garbanzos'),
-    }).toEqual({ url: URL_A, meta: true, clean: true, text: true });
+      url: detail?.url,
+      clean: !/<script|onerror|<p>/.test(detail?.summary ?? ''),
+      text: detail?.summary.includes('garbanzos'),
+    }).toEqual({ url: URL_A, clean: true, text: true });
   });
 
-  it('should show the preview of a link the proxy could not read', async () => {
+  it('should show nothing for a link the proxy could not read', async () => {
     const { service, ids } = await withItems();
 
     const detail = await service.getItem(ids[1]!);
 
-    expect(detail?.content).toEqual({ kind: 'preview' });
+    expect(detail?.summary).toBe('');
   });
 
   it('should show a queued link as waiting for the network', async () => {
@@ -321,13 +319,10 @@ describe('the list and the reading view', () => {
     const saved = await service.save({ url: URL_A, title: 'A' });
     await stash.idle();
 
-    expect(await service.getItem(saved.id)).toMatchObject({
-      queued: true,
-      content: { kind: 'none' },
-    });
+    expect(await service.getItem(saved.id)).toMatchObject({ queued: true, summary: '' });
   });
 
-  it('should escape content kept as text only', async () => {
+  it('should keep the text as written, with its line breaks and no markup read', async () => {
     const { service, stash } = await signedIn();
     const saved = await service.save({ url: URL_A, title: 'A' });
     await stash.change((sync) =>
@@ -337,15 +332,27 @@ describe('the list and the reading view', () => {
       }),
     );
 
-    const detail = await service.getItem(saved.id);
-
-    if (detail?.content.kind !== 'article') throw new Error('expected an article');
-    expect(detail.content.html).toBe(
-      '<p>Primera &lt;b&gt;línea&lt;/b&gt;</p><p>Segunda &amp; última</p>',
+    expect((await service.getItem(saved.id))?.summary).toBe(
+      'Primera <b>línea</b>\n\nSegunda & última',
     );
   });
 
-  it('should show the description of a preview, when there is one', async () => {
+  it('should cut a very long text', async () => {
+    const { service, stash } = await signedIn();
+    const saved = await service.save({ url: URL_A, title: 'A' });
+    await stash.change((sync) =>
+      sync.setReadResult(saved.id, {
+        preview: null,
+        content: { kind: 'article', text: 'a'.repeat(20_000) },
+      }),
+    );
+
+    const summary = (await service.getItem(saved.id))?.summary ?? '';
+
+    expect([summary.length, summary.endsWith('…')]).toEqual([5000, true]);
+  });
+
+  it('should use the description when the link has no text', async () => {
     const { service, stash } = await signedIn();
     const saved = await service.save({ url: URL_A, title: 'A' });
     await stash.change((sync) =>
@@ -362,10 +369,7 @@ describe('the list and the reading view', () => {
       }),
     );
 
-    expect((await service.getItem(saved.id))?.content).toEqual({
-      kind: 'preview',
-      description: 'Una descripción',
-    });
+    expect((await service.getItem(saved.id))?.summary).toBe('Una descripción');
   });
 
   it('should not find an item that does not exist', async () => {

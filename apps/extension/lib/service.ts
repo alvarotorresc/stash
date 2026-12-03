@@ -1,4 +1,4 @@
-import type { SanitizedHtml, Tone } from '@stash/ui';
+import type { Tone } from '@stash/ui';
 
 /**
  * What the popup needs from Stash. Smaller than the PWA's service: the popup signs in, saves
@@ -57,16 +57,11 @@ export interface ListedItem {
   thumbnail: { src?: string; tone: Tone };
 }
 
-/** What the reading view shows, by what could be read of the page. */
-export type ReadingContent =
-  | { kind: 'article'; meta: string; html: SanitizedHtml }
-  | { kind: 'preview'; description?: string }
-  | { kind: 'none' };
-
 export interface ItemDetail extends ListedItem {
   /** An http(s) address: the only kind that may become an `href`. */
   url: string;
-  content: ReadingContent;
+  /** The text the link brings, as plain text with its line breaks; empty when it brings none. */
+  summary: string;
 }
 
 export type AccountErrorCode = 'invalid-credentials' | 'rate-limited' | 'offline' | 'no-access';

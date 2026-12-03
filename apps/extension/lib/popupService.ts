@@ -2,8 +2,6 @@ import type { Stash } from '@stash/client';
 import { createThumbnailUrls, readHtml } from '@stash/client';
 import { AccountApiError } from '@stash/core';
 import type { ItemView } from '@stash/core/sync';
-import { sanitizeStoredHtml } from '@stash/reader';
-import type { SanitizedHtml } from '@stash/ui';
 import type { PendingLinks } from './storage';
 import {
   AccountError,
@@ -11,14 +9,14 @@ import {
   type ItemDetail,
   type ListedItem,
   type PopupService,
-  type ReadingContent,
   type SaveResult,
 } from './service';
 import { readActiveTab, type TabApi } from './tab';
 
 /** Most links the list shows. */
 const MAX_LISTED = 30;
-const WORDS_PER_MINUTE = 200;
+/** The most of the link's text the popup keeps. */
+const MAX_SUMMARY = 5000;
 
 export interface PopupServiceDeps {
   stash: Stash;
@@ -63,43 +61,13 @@ function toListed(view: ItemView, src: string | undefined): ListedItem {
   };
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /**
- * What the reading view shows. The stored HTML goes through the sanitizer right before it
- * reaches the screen, whatever its origin (read here, from the cache or from another device);
- * content kept as text only is escaped, one paragraph per line.
+ * The text the link brings: the extracted text, or the description when there is none. Plain
+ * text, shown as text and never as markup.
  */
-function toContent(view: ItemView): ReadingContent {
-  if (view.queued) return { kind: 'none' };
-  const { content } = view;
-  if (content === null || content.kind === 'none' || !(content.html || content.text.trim())) {
-    const description = view.preview?.description;
-    return description ? { kind: 'preview', description } : { kind: 'preview' };
-  }
-  const html =
-    content.html ??
-    content.text
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => `<p>${escapeHtml(line)}</p>`)
-      .join('');
-  const minutes = Math.max(
-    1,
-    Math.round(content.text.split(/\s+/).filter(Boolean).length / WORDS_PER_MINUTE),
-  );
-  return {
-    kind: 'article',
-    meta: `${host(view.url)} · ${minutes} min`,
-    html: sanitizeStoredHtml(html, view.url) as SanitizedHtml,
-  };
+function summaryOf(view: ItemView): string {
+  const text = view.content?.text.trim() || view.preview?.description?.trim() || '';
+  return text.length > MAX_SUMMARY ? `${text.slice(0, MAX_SUMMARY - 1).trimEnd()}…` : text;
 }
 
 /** The popup's service over the real client: accounts, encrypted sync and the open tab's page. */
@@ -203,7 +171,7 @@ export function createPopupService(deps: PopupServiceDeps): PopupService {
       const view = stash.sync.getItem(id);
       const url = view && toHttpUrl(view.url);
       if (!view || !url) return null;
-      return { ...toListed(view, thumbnails.of(view)), url, content: toContent(view) };
+      return { ...toListed(view, thumbnails.of(view)), url, summary: summaryOf(view) };
     },
   };
 }
