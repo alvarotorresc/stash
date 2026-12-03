@@ -750,6 +750,65 @@ describe('createSyncClient', () => {
       });
     });
 
+    it('should bring back the categories and the items with undo, as new records', async () => {
+      const { client, server } = await setUp();
+      const parent = await client.createCategory('Recetas', { view: 'photos' });
+      const first = await client.createCategory('Postres', { parentId: parent.id });
+      const second = await client.createCategory('Pasta', { parentId: parent.id });
+      await client.reorderCategories([second.id, first.id]);
+      const inParent = await client.saveLink({ url: URL_A, categoryId: parent.id });
+      const inChild = await client.saveLink({ url: 'https://example.com/b', categoryId: first.id });
+      const before = client.listCategories().map(({ id, name, parentId, view, order }) => ({
+        id,
+        name,
+        parentId,
+        view,
+        order,
+      }));
+      const undo = await client.deleteCategory(parent.id);
+      const tombstones = [parent, first, second].map(({ id }) => server.rows().get(id)?.blob);
+      const versionBefore = server.rows().get(parent.id)?.version ?? 0;
+
+      await undo();
+
+      expect({
+        tombstones,
+        categories: client.listCategories().map(({ id, name, parentId, view, order }) => ({
+          id,
+          name,
+          parentId,
+          view,
+          order,
+        })),
+        items: [inParent, inChild].map(({ id }) => client.getItem(id)?.categoryId),
+        newVersion: (server.rows().get(parent.id)?.version ?? 0) > versionBefore,
+      }).toEqual({
+        tombstones: [null, null, null],
+        categories: before,
+        items: [parent.id, first.id],
+        newVersion: true,
+      });
+    });
+
+    it('should leave an item placed elsewhere or deleted after the category was deleted', async () => {
+      const { client } = await setUp();
+      const doomed = await client.createCategory('Temporal');
+      const other = await client.createCategory('Otra');
+      const moved = await client.saveLink({ url: URL_A, categoryId: doomed.id });
+      const gone = await client.saveLink({ url: 'https://example.com/b', categoryId: doomed.id });
+      const undo = await client.deleteCategory(doomed.id);
+      await client.classify(moved.id, { categoryId: other.id });
+      await client.deleteItem(gone.id);
+
+      await undo();
+
+      expect({
+        categories: client.listCategories().map(({ name }) => name),
+        moved: client.getItem(moved.id)?.category?.name,
+        gone: client.getItem(gone.id),
+      }).toEqual({ categories: ['Temporal', 'Otra'], moved: 'Otra', gone: null });
+    });
+
     it('should delete only a subcategory when it is the one deleted', async () => {
       const { client } = await setUp();
       const parent = await client.createCategory('Recetas');

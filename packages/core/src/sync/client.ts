@@ -179,8 +179,10 @@ export interface SyncClient {
   moveCategory(id: string, parentId: string | null): Promise<void>;
   /**
    * Deletes the category and its subcategories; their items go to the inbox, none is deleted.
+   * The returned undo writes them back: the categories as they were, and the items that moved
+   * (those the person has not placed elsewhere since).
    */
-  deleteCategory(id: string): Promise<void>;
+  deleteCategory(id: string): Promise<Undo>;
   /** New order among siblings: every category id of one level, most important first. */
   reorderCategories(ids: readonly string[]): Promise<void>;
 
@@ -883,13 +885,29 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
         if (other.parentId === id) doomed.add(other.id);
       }
       // Items first: if the connection drops halfway, nothing is left pointing nowhere.
-      const items = valuesOf('item')
-        .filter((item) => item.categoryId !== null && doomed.has(item.categoryId))
-        .map((item) => putItem({ ...item, categoryId: null, updatedAt: at }));
+      const moved = valuesOf('item').filter(
+        (item) => item.categoryId !== null && doomed.has(item.categoryId),
+      );
+      const items = moved.map((item) => putItem({ ...item, categoryId: null, updatedAt: at }));
       const deletes = [...doomed]
         .reverse()
         .map((doomedId): Change => ({ op: 'delete', id: doomedId, kind: 'category' }));
+      // What undo writes back: the categories as they were, parent first.
+      const removed = [...doomed].flatMap((doomedId) => category(doomedId) ?? []);
       await commit([...items, ...deletes]);
+      return async () => {
+        // New records, never the old versions. Categories first, so no item points nowhere.
+        const restored = removed.map((value) => putCategory({ ...value, updatedAt: now() }));
+        // An item deleted or placed elsewhere since stays as the person left it.
+        const back = moved.flatMap((before) => {
+          const entry = entries.get(before.id);
+          if (entry?.record.kind !== 'item' || entry.legacy?.discarded === true) return [];
+          const current = entry.record.value;
+          if (current.categoryId !== null) return [];
+          return putItem({ ...current, categoryId: before.categoryId, updatedAt: now() });
+        });
+        await commit([...restored, ...back]);
+      };
     },
 
     async reorderCategories(ids) {
