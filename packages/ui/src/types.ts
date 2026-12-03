@@ -1,6 +1,20 @@
 /** Thumbnail placeholder tone when there is no saved image (--t1 to --t4). */
 export type Tone = 1 | 2 | 3 | 4;
 
+/** What was saved. "link" is a link that could not be read. */
+export type SavedKind = 'reel' | 'video' | 'post' | 'article' | 'link';
+
+/** Where a saved item stands: read normally, waiting offline, or unreadable. */
+export type SavedStatus = 'ready' | 'queued' | 'unreadable';
+
+export const KIND_LABELS: Record<SavedKind, string> = {
+  reel: 'Reel',
+  video: 'Vídeo',
+  post: 'Post',
+  article: 'Artículo',
+  link: 'Enlace',
+};
+
 export interface CategoryOption {
   id: string;
   name: string;

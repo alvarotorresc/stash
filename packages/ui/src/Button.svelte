@@ -6,8 +6,11 @@
 
   interface Props extends HTMLButtonAttributes {
     children: Snippet;
-    /** primary: one per screen at most. danger: destructive. */
-    variant?: 'primary' | 'secondary' | 'danger';
+    /**
+     * primary: one per screen at most. danger: destructive, outlined.
+     * danger-solid: the destructive action itself, in solid red.
+     */
+    variant?: 'primary' | 'secondary' | 'danger' | 'danger-solid';
     /**
      * Not available right now (for example, offline). Stays focusable and
      * readable, ignores presses; pair it with a line that says why.
@@ -57,15 +60,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 48px;
-    padding: 0 16px;
-    border: 1px solid var(--line-strong);
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 20px;
+    border: 1.5px solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--ink);
     font-size: var(--fs-button);
-    font-weight: 600;
+    font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
     touch-action: manipulation;
@@ -73,7 +76,7 @@
     -webkit-user-select: none;
     transition: transform var(--dur-press) var(--ease-out);
   }
-  .btn:active:not(.unavailable) {
+  .btn:active:not(.unavailable, :disabled) {
     transform: scale(var(--press-scale));
   }
   .block {
@@ -83,28 +86,40 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);
-    font-weight: 700;
+  }
+  .secondary {
+    border-color: var(--accent);
   }
   .danger {
+    border-color: var(--danger);
     color: var(--danger);
-    border-color: currentColor;
+  }
+  .danger-solid {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-danger);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
   /* No opacity: the text keeps its contrast; the dashed border says "not now". */
   .unavailable {
     background: transparent;
-    border-color: var(--line-strong);
+    border-color: var(--board);
     border-style: dashed;
     color: var(--muted);
-    font-weight: 600;
     cursor: not-allowed;
   }
   @media (hover: hover) and (pointer: fine) {
-    .secondary:not(.unavailable):hover,
-    .danger:not(.unavailable):hover {
-      background: color-mix(in srgb, var(--ink) 6%, transparent);
+    .secondary:not(.unavailable, :disabled):hover,
+    .danger:not(.unavailable, :disabled):hover {
+      background: var(--shelf);
     }
-    .primary:not(.unavailable):hover {
-      background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn {
+      transition: none;
     }
   }
 </style>

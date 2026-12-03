@@ -32,6 +32,7 @@
     type Tab,
     type UndoToastData,
   } from '../src/index';
+  import System from './System.svelte';
 
   // Review page only. Every text and number here is sample content.
   type Theme = 'system' | 'light' | 'dark';
@@ -116,6 +117,8 @@
 </header>
 
 <main>
+  <System />
+
   <section aria-labelledby="s-home">
     <h2 class="sec" id="s-home">Inicio</h2>
     <div class="toggle">

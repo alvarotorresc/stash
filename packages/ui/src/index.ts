@@ -10,6 +10,10 @@ export { default as IconButton } from './IconButton.svelte';
 export { default as AppHeader } from './AppHeader.svelte';
 export { default as ScreenTitle } from './ScreenTitle.svelte';
 export { default as Thumbnail } from './Thumbnail.svelte';
+export { default as SavedCard } from './SavedCard.svelte';
+export { default as Shelf, type ShelfSubcategory } from './Shelf.svelte';
+export { default as DestinationButton } from './DestinationButton.svelte';
+export { default as DetailBlock } from './DetailBlock.svelte';
 export { default as ItemList } from './ItemList.svelte';
 export { default as ItemRow } from './ItemRow.svelte';
 export { default as GroupHeader } from './GroupHeader.svelte';
@@ -19,6 +23,8 @@ export { rowExit, toastMotion } from './transitions';
 
 export { default as SegmentedTabs } from './SegmentedTabs.svelte';
 export { default as Chip } from './Chip.svelte';
+export { default as FilterChip } from './FilterChip.svelte';
+export { default as ChipRow } from './ChipRow.svelte';
 export { default as CategoryPicker } from './CategoryPicker.svelte';
 export { default as SelectField } from './SelectField.svelte';
 
@@ -32,7 +38,13 @@ export { default as InlineNotice } from './InlineNotice.svelte';
 export { default as BottomSheet } from './BottomSheet.svelte';
 export { default as SaveSheet } from './SaveSheet.svelte';
 
-export { default as BottomBar, type Tab } from './BottomBar.svelte';
+export {
+  default as BottomBar,
+  SHELF_TABS,
+  type BarTab,
+  type ShelfTab,
+  type Tab,
+} from './BottomBar.svelte';
 export { default as SubpageBar } from './SubpageBar.svelte';
 export { default as UndoToast, type UndoToastData } from './UndoToast.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
@@ -52,4 +64,12 @@ export { default as PasswordMeter, type PasswordStrength } from './account/Passw
 export { default as RecoveryCodeScreen } from './account/RecoveryCodeScreen.svelte';
 export { default as AccountForm } from './account/AccountForm.svelte';
 
-export type { CategoryOption, ImageData, SanitizedHtml, Tone } from './types';
+export { KIND_LABELS } from './types';
+export type {
+  CategoryOption,
+  ImageData,
+  SanitizedHtml,
+  SavedKind,
+  SavedStatus,
+  Tone,
+} from './types';

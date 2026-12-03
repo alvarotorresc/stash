@@ -97,6 +97,7 @@
     {/if}
     <div class="controls">
       <button type="button" class="star" aria-pressed={starred} onclick={() => onstar(!starred)}>
+        <Icon name="star" size={20} filled={starred} />
         Importante
       </button>
       <CategoryPicker
@@ -167,8 +168,8 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 44px;
-    border: 1px solid var(--line-strong);
+    min-height: var(--target);
+    border: 1.5px solid var(--accent);
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--ink);

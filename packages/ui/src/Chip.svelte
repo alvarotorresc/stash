@@ -32,14 +32,15 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     min-height: 40px;
-    padding: 0 12px;
-    border: 1px solid var(--line-strong);
+    padding: 0 14px;
+    border: 1.5px solid transparent;
     border-radius: var(--radius-chip);
-    background: transparent;
+    background: var(--shelf);
     color: var(--ink);
-    font-size: 14.5px;
+    font-size: var(--fs-chip);
+    font-weight: 700;
     white-space: nowrap;
     flex: none;
     user-select: none;
@@ -50,18 +51,22 @@
     touch-action: manipulation;
     transition: transform var(--dur-press) var(--ease-out);
   }
-  /* Visual height 40; the target grows to 44. */
+  /* Visual height 40; the target grows to 48. */
   button.chip::before {
     content: '';
     position: absolute;
-    inset: -3px 0;
+    inset: -4px 0;
   }
   button.chip:active {
     transform: scale(var(--press-scale));
   }
   .on {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    font-weight: 600;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button.chip {
+      transition: none;
+    }
   }
 </style>

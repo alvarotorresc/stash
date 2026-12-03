@@ -58,7 +58,7 @@
         <span class="chip"><Icon name="add" size={16} />Sin clasificar</span>
       {/if}
       {#if category}<span class="chip on">{category}</span>{/if}
-      {#if starred}<span class="chip">Importante</span>{/if}
+      {#if starred}<span class="chip"><Icon name="star" size={16} filled />Importante</span>{/if}
     </button>
   {:else}
     <p class="props offline" id={offlineId}>
