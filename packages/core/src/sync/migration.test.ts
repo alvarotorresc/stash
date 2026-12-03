@@ -429,12 +429,23 @@ describe('deleteDiscarded', () => {
     expect({ count, pushed: server.pushes.length - pushes }).toEqual({ count: 0, pushed: 0 });
   });
 
-  it('should not touch anything but the discarded items before the migration has run', async () => {
-    const { client } = await legacyAccount();
+  it('should keep the tags of items not migrated yet, so a later migration still writes them', async () => {
+    const { client, server } = await legacyAccount();
 
     await client.deleteDiscarded();
+    await client.migrate();
 
-    expect(client.listItems().length).toBe(3);
+    expect({
+      notes: [ids.starredInCategory, ids.tagged].map((id) => item(client, id).note),
+      items: client.listItems().length,
+      tagsLeft: [...server.rows().values()].filter(
+        ({ kind, blob }) => kind === 'tag' && blob !== null,
+      ).length,
+    }).toEqual({
+      notes: ['Etiquetas: cena, rápido', 'Etiquetas: cena'],
+      items: 3,
+      tagsLeft: 0,
+    });
   });
 });
 

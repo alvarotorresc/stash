@@ -1,4 +1,5 @@
 import type { Stash } from '@stash/client';
+import { createIndexedDbDataKeyStore, encryptRecord, toBase64Url } from '@stash/core';
 import { FakeBackend, webPage } from '@stash/client/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { realDevice } from '../../test-utils';
@@ -465,6 +466,67 @@ describe('createRealService', () => {
         text: true,
         categories: ['Casa'],
       });
+    });
+
+    it('should still export an item discarded in an earlier version, with its tag names', async () => {
+      const { backend, service, stash, factory } = await signedUp();
+      const key = await createIndexedDbDataKeyStore({ indexedDB: factory }).load();
+      if (key === null) throw new Error('no data key');
+      const plaintext = (json: object) => {
+        const body = new TextEncoder().encode(JSON.stringify(json));
+        const bytes = new Uint8Array(5 + body.length);
+        bytes[0] = 1;
+        new DataView(bytes.buffer).setUint32(1, body.length);
+        bytes.set(body, 5);
+        return bytes;
+      };
+      const tagId = 'aaaaaaaa-0000-4000-8000-000000000001';
+      const itemId = 'aaaaaaaa-0000-4000-8000-000000000002';
+      const rows = [
+        [tagId, 'tag', { v: 1, kind: 'tag', name: 'cocina', createdAt: 1 }],
+        [
+          itemId,
+          'item',
+          {
+            v: 1,
+            kind: 'item',
+            url: URL_A,
+            source: 'web',
+            preview: null,
+            content: null,
+            categoryId: null,
+            tagIds: [tagId],
+            priority: null,
+            status: 'discarded',
+            savedAt: 1,
+            updatedAt: 1,
+            statusChangedAt: 2,
+            thumbnailType: null,
+          },
+        ],
+      ] as const;
+      const operations = [];
+      for (const [id, kind, json] of rows) {
+        const blob = await encryptRecord(key, id, plaintext(json));
+        operations.push({ op: 'create', id, kind, blob: toBase64Url(blob) });
+      }
+      const [token] = [...backend.accounts.sessions.keys()];
+      await backend.fetch('https://stash.test/api/records', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ operations }),
+      });
+      await stash.refresh();
+
+      const data = JSON.parse(await (await service.exportAll()).text()) as {
+        items: unknown[];
+        discarded: { url: string; tags: string[] }[];
+      };
+
+      expect({
+        items: data.items.length,
+        discarded: data.discarded.map(({ url, tags }) => ({ url, tags })),
+      }).toEqual({ items: 0, discarded: [{ url: URL_A, tags: ['cocina'] }] });
     });
 
     it('should export the thumbnail as base64, and null when there is none', async () => {

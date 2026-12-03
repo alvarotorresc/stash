@@ -193,7 +193,7 @@ export interface SyncClient {
   migrate(): Promise<MigrationSummary>;
   /** Items discarded in an older version, not yet deleted. */
   listDiscarded(): DiscardedItem[];
-  /** Deletes the discarded items (and the legacy tags only they still needed). */
+  /** Deletes the discarded items, and the legacy tags that no item still to migrate needs. */
   deleteDiscarded(): Promise<number>;
 
   /** Records saved offline that have not been uploaded yet. */
@@ -953,8 +953,14 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
         id,
         kind: 'item',
       }));
+      // Tags that an item still waiting to be migrated uses stay: `migrate` needs their names.
+      const needed = new Set(
+        [...entries.values()].flatMap(({ legacy }) =>
+          legacy !== null && !legacy.discarded ? legacy.tagIds : [],
+        ),
+      );
       for (const tagId of legacyTags().keys()) {
-        changes.push({ op: 'delete', id: tagId, kind: 'tag' });
+        if (!needed.has(tagId)) changes.push({ op: 'delete', id: tagId, kind: 'tag' });
       }
       if (changes.length > 0) await commit(changes);
       return doomed.length;

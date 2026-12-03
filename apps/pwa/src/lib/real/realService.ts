@@ -246,6 +246,14 @@ export function createRealService(stash: Stash): StashService {
           text: view.content?.text ?? null,
         })),
         categories: sync.listCategories().map((entry) => entry.name),
+        // Discarded in an earlier version and not deleted yet: still the user's until confirmed.
+        discarded: sync.listDiscarded().map((view) => ({
+          url: view.url,
+          title: view.title,
+          source: view.source,
+          tags: view.tagNames,
+          savedAt: new Date(view.savedAt).toISOString(),
+        })),
       };
       return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     },
