@@ -51,7 +51,6 @@ describe('public API', () => {
       'DATA_KEY_TTL_MS',
       'DEFAULT_KDF_PARAMS',
       'MIN_PASSWORD_LENGTH',
-      'PRIORITIES',
       'changePassword',
       'checkPassword',
       'constantTimeEqual',
@@ -65,7 +64,6 @@ describe('public API', () => {
       'deriveRecoveryCredentials',
       'encryptRecord',
       'fromBase64Url',
-      'isPriority',
       'recoverAccount',
       'toBase64Url',
     ]);

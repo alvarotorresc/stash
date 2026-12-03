@@ -39,13 +39,6 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
     { id: 'cat-recetas', name: 'Recetas' },
     { id: 'cat-madrid', name: 'Madrid' },
   ];
-  const tags = [
-    { name: 'cena', count: 6 },
-    { name: 'otoño', count: 4 },
-    { name: 'orden', count: 3 },
-    { name: 'atajos', count: 3 },
-    { name: 'despensa', count: 1 },
-  ];
 
   const wait = () =>
     latency > 0 ? new Promise<void>((resolve) => setTimeout(resolve, latency)) : Promise.resolve();
@@ -89,9 +82,8 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
         url: url.href,
         title: page.title.trim() || url.href,
         domain: url.hostname.replace(/^www\./, ''),
-        priority: null,
+        starred: false,
         categoryId: null,
-        tags: [],
         thumbnail: { tone: 1 },
       };
       items.push(item);
@@ -101,9 +93,8 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
       await wait();
       const item = items.find((candidate) => candidate.id === id);
       if (!item) throw new Error(`Unknown item ${id}`);
-      if (change.priority !== undefined) item.priority = change.priority;
+      if (change.starred !== undefined) item.starred = change.starred;
       if (change.categoryId !== undefined) item.categoryId = change.categoryId;
-      if (change.tags !== undefined) item.tags = [...change.tags];
     },
     async listItems() {
       await wait();
@@ -136,10 +127,6 @@ export function createMockPopupService(options: MockPopupOptions = {}): PopupSer
     async listCategories() {
       await wait();
       return categories.map((category) => ({ ...category }));
-    },
-    async listTags() {
-      await wait();
-      return tags.map((tag) => ({ ...tag }));
     },
   };
   return service;

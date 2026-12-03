@@ -93,20 +93,13 @@
       chevron
       onclick={() => app.router.replace({ name: 'categories' })}
     />
-    <SettingsRow
-      icon="sell"
-      label="Etiquetas"
-      count={app.tags.length}
-      chevron
-      onclick={() => app.router.go({ name: 'tags' })}
-    />
   </SettingsGroup>
 
   <SettingsGroup title="Tus datos">
     <SettingsRow
       icon="download"
       label="Exportar todo"
-      description="Un archivo con tus guardados, categorías y etiquetas."
+      description="Un archivo con tus guardados y categorías."
       onclick={exportAll}
     />
     <SettingsRow

@@ -34,25 +34,66 @@ describe('mock service', () => {
   it('should reject changes offline and keep search and reads working', async () => {
     const service = createMockService({ online: false });
 
-    await expect(service.setStatus('item-despensa', 'read')).rejects.toThrow('offline');
+    await expect(service.setRead('item-despensa', true)).rejects.toThrow('offline');
     expect(
       await service.search({
         query: 'despensa',
-        status: 'all',
+        read: 'all',
+        starred: 'all',
         source: 'all',
         category: 'all',
-        priority: 'all',
       }),
     ).toHaveLength(1);
     expect(await service.getItem('nada')).toBeNull();
   });
 
-  it('should merge a renamed tag that already exists on an item', async () => {
+  it('should mark read with a date and undo it', async () => {
+    const service = createMockService({ online: true, now: () => 1000 });
+
+    const undo = await service.setRead('item-despensa', true);
+    const marked = await service.getItem('item-despensa');
+    await undo();
+    const back = await service.getItem('item-despensa');
+
+    expect({ marked: [marked?.read, marked?.readAt], back: [back?.read, back?.readAt] }).toEqual({
+      marked: [true, 1000],
+      back: [false, null],
+    });
+  });
+
+  it('should delete an item and bring it back where it was with undo', async () => {
     const service = createMockService({ online: true });
+    const before = (await service.listItems()).map(({ id }) => id);
 
-    await service.renameTag('otoño', 'cena');
+    const undo = await service.deleteItem('item-despensa');
+    const gone = (await service.listItems()).map(({ id }) => id);
+    await undo();
 
-    expect((await service.getItem('item-calabaza'))?.tags).toEqual(['cena']);
+    expect({
+      gone: gone.includes('item-despensa'),
+      back: (await service.listItems()).map(({ id }) => id),
+    }).toEqual({ gone: false, back: before });
+  });
+
+  it('should filter by read, starred and category', async () => {
+    const service = createMockService({ online: true });
+    const base = {
+      query: '',
+      read: 'all',
+      starred: 'all',
+      source: 'all',
+      category: 'all',
+    } as const;
+
+    const starred = await service.search({ ...base, starred: true });
+    const read = await service.search({ ...base, read: true });
+    const inbox = await service.search({ ...base, category: 'none' });
+
+    expect({
+      starred: starred.every(({ item }) => item.starred) && starred.length > 0,
+      read: read.every(({ item }) => item.read) && read.length > 0,
+      inbox: inbox.every(({ item }) => item.categoryId === null) && inbox.length > 0,
+    }).toEqual({ starred: true, read: true, inbox: true });
   });
 
   it('should not duplicate a category with the same name', async () => {

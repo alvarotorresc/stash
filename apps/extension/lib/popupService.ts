@@ -157,9 +157,8 @@ export function createPopupService(deps: PopupServiceDeps): PopupService {
         // The page's own title until the link is read.
         title: saved.title === saved.url ? page.title.trim() || saved.title : saved.title,
         domain: host(saved.url),
-        priority: saved.priority,
+        starred: saved.starred,
         categoryId: saved.categoryId,
-        tags: saved.tags.map((tag) => tag.name),
         thumbnail: { tone: 1 },
         alreadySaved: saved.alreadySaved,
       };
@@ -180,8 +179,8 @@ export function createPopupService(deps: PopupServiceDeps): PopupService {
       return saved;
     },
 
-    async classify(id, { categoryId, priority, tags }) {
-      await stash.change((sync) => sync.classify(id, { categoryId, priority, tags }));
+    async classify(id, { categoryId, starred }) {
+      await stash.change((sync) => sync.classify(id, { categoryId, starred }));
     },
 
     async listCategories() {
@@ -189,17 +188,12 @@ export function createPopupService(deps: PopupServiceDeps): PopupService {
       return stash.sync.listCategories().map(({ id, name }) => ({ id, name }));
     },
 
-    async listTags() {
-      await ready();
-      return stash.sync.listTags().map(({ name, count }) => ({ name, count }));
-    },
-
     async listItems() {
       await ready();
       const views = stash.sync.listItems();
       thumbnails.keepOnly(new Set(views.map((view) => view.id)));
       return views
-        .filter((view) => view.status === 'pending')
+        .filter((view) => !view.read)
         .slice(0, MAX_LISTED)
         .map((view) => toListed(view, thumbnails.of(view)));
     },

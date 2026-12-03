@@ -20,16 +20,17 @@ function view(overrides: Partial<ItemView> = {}): ItemView {
     preview: null,
     content: null,
     thumbnail: null,
+    type: 'article',
     categoryId: null,
-    tagIds: [],
-    priority: null,
-    status: 'pending',
+    customTitle: null,
+    note: '',
+    starred: false,
+    read: false,
+    readAt: null,
     savedAt: 1,
     updatedAt: 1,
-    statusChangedAt: null,
     title: 'https://www.blog.example.com/despensa',
     category: null,
-    tags: [],
     queued: false,
     ...overrides,
   };
@@ -62,11 +63,11 @@ describe('originOf', () => {
 });
 
 describe('toItem', () => {
-  it('should carry when the status last changed, null if it never did', () => {
-    expect([
-      toItem(view()).statusChangedAt,
-      toItem(view({ status: 'read', statusChangedAt: 5000 })).statusChangedAt,
-    ]).toEqual([null, 5000]);
+  it('should carry when it was read, null if it never was', () => {
+    expect([toItem(view()).readAt, toItem(view({ read: true, readAt: 5000 })).readAt]).toEqual([
+      null,
+      5000,
+    ]);
   });
 
   it('should show the image when there is one and the tone when there is not', () => {
@@ -97,28 +98,25 @@ describe('safeHref', () => {
 });
 
 describe('toItem', () => {
-  it('should resolve tags by name and keep the placeholder tone stable', () => {
+  it('should carry the type, the star and the note, and keep the placeholder tone stable', () => {
     const item = toItem(
-      view({
-        tags: [
-          { id: 't1', name: 'cena', createdAt: 0 },
-          { id: 't2', name: 'otoño', createdAt: 0 },
-        ],
-        categoryId: 'c1',
-        priority: 'high',
-      }),
+      view({ categoryId: 'c1', starred: true, type: 'reel', note: 'Con ajo', title: 'Mi título' }),
     );
 
     expect({
-      tags: item.tags,
+      title: item.title,
+      type: item.type,
+      starred: item.starred,
+      note: item.note,
       categoryId: item.categoryId,
-      priority: item.priority,
       tone: item.thumbnail.tone === toneOf('item-1'),
       src: item.thumbnail.src,
     }).toEqual({
-      tags: ['cena', 'otoño'],
+      title: 'Mi título',
+      type: 'reel',
+      starred: true,
+      note: 'Con ajo',
       categoryId: 'c1',
-      priority: 'high',
       tone: true,
       src: undefined,
     });
@@ -290,7 +288,7 @@ describe('formatPublished', () => {
 describe('toFilters', () => {
   it('should turn "none" into items without category', () => {
     expect(
-      toFilters({ query: 'x', status: 'all', source: 'reddit', category: 'none', priority: 'low' }),
-    ).toEqual({ query: 'x', status: 'all', source: 'reddit', categoryId: null, priority: 'low' });
+      toFilters({ query: 'x', read: false, starred: true, source: 'reddit', category: 'none' }),
+    ).toEqual({ query: 'x', read: false, starred: true, source: 'reddit', categoryId: null });
   });
 });

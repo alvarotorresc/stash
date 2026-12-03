@@ -16,21 +16,18 @@
     PasswordField,
     PasswordMeter,
     PreviewContent,
-    PrioritySegment,
     ReadingView,
     RecoveryCodeScreen,
     RedditContent,
     SaveSheet,
     ScreenTitle,
     SubpageBar,
-    TagInput,
     TextField,
     TweetContent,
     UndoToast,
     UnsortedStrip,
     type ListEntry,
     type PasswordStrength,
-    type Priority,
     type SanitizedHtml,
     type Tab,
     type UndoToastData,
@@ -63,22 +60,8 @@
     { id: 'c2', name: 'Casa' },
     { id: 'c3', name: 'Trabajo' },
   ]);
-  let priority = $state<Priority | null>('medium');
+  let starred = $state(false);
   let category = $state<string | null>('c1');
-  let tags = $state<string[]>(['otoño']);
-  let tagQuery = $state('');
-  const usedTags = [
-    { name: 'cena', count: 6 },
-    { name: 'cenas rápidas', count: 2 },
-    { name: 'despensa', count: 1 },
-    { name: 'atajos', count: 3 },
-    { name: 'bici', count: 2 },
-  ];
-  const tagSuggestions = $derived(
-    usedTags.filter(
-      (tag) => tag.name.startsWith(tagQuery.trim().toLowerCase()) && !tags.includes(tag.name),
-    ),
-  );
 
   function createCategory(name: string) {
     const id = `c${categories.length + 1}`;
@@ -94,11 +77,6 @@
     { id: 'c2', name: 'Casa', count: 7 },
     { id: 'c1', name: 'Recetas', count: 9 },
     { id: 'c4', name: 'Madrid', count: 5 },
-  ]);
-  let tagEntries = $state<ListEntry[]>([
-    { id: 't1', name: 'atajos', count: 3 },
-    { id: 't2', name: 'bici', count: 2 },
-    { id: 't3', name: 'cena', count: 6 },
   ]);
 
   // Undo toast.
@@ -170,8 +148,8 @@
           onopen={noop}
         />
       </UnsortedStrip>
-      <GroupHeader name="Alta" count={2} />
-      <ItemList label="Alta">
+      <GroupHeader name="Importantes" count={2} />
+      <ItemList label="Importantes">
         <ItemRow
           title="Cómo organizar la despensa para no tirar comida"
           origin="Web, lacocinaordenada.es"
@@ -187,8 +165,8 @@
           onopen={noop}
         />
       </ItemList>
-      <GroupHeader name="Media" count={1} />
-      <ItemList label="Media">
+      <GroupHeader name="Resto" count={1} />
+      <ItemList label="Resto">
         <ItemRow
           title="Los atajos de VS Code que más uso al revisar código"
           origin="X, @martagil_dev"
@@ -232,19 +210,11 @@
       <Button onclick={() => (sheet = 'queued')}>Hoja sin conexión</Button>
     </div>
     <div class="stack surface">
-      <PrioritySegment value={priority} onchange={(value) => (priority = value)} />
       <CategoryPicker
         {categories}
         selected={category}
         onselect={(id) => (category = id)}
         oncreate={createCategory}
-      />
-      <TagInput
-        {tags}
-        suggestions={tagSuggestions}
-        bind:query={tagQuery}
-        onadd={(name) => (tags = [...tags, name])}
-        onremove={(name) => (tags = tags.filter((tag) => tag !== name))}
       />
     </div>
   </section>
@@ -295,18 +265,7 @@
       onrename={(id, name) =>
         (entries = entries.map((entry) => (entry.id === id ? { ...entry, name } : entry)))}
       ondelete={(id) => (entries = entries.filter((entry) => entry.id !== id))}
-      deleteMessage={(item) =>
-        `Sus ${item.count} guardados pasan a Sin clasificar. No se pierde nada.`}
-    />
-    <p class="cap">Etiquetas: se crean al guardar; aquí solo se renombran o se borran.</p>
-    <CategoryList
-      items={tagEntries}
-      label="Etiquetas"
-      reorderable={false}
-      onrename={(id, name) =>
-        (tagEntries = tagEntries.map((entry) => (entry.id === id ? { ...entry, name } : entry)))}
-      ondelete={(id) => (tagEntries = tagEntries.filter((entry) => entry.id !== id))}
-      deleteMessage={(item) => `Se quita de ${item.count} guardados. Los guardados no se borran.`}
+      deleteMessage={(item) => `Sus ${item.count} guardados pasan a la bandeja. No se pierde nada.`}
     />
   </section>
 
@@ -316,8 +275,7 @@
       <ReadingView
         link={{ label: 'Abrir original', href: 'https://example.com/' }}
         category="Casa"
-        priority="high"
-        tags={['despensa']}
+        starred
         onback={noop}
         onclassify={() => (sheet = 'classify')}
         ondiscard={() => showToast('Descartado')}
@@ -337,8 +295,8 @@
         barTitle="X"
         link={{ label: 'Abrir en X', href: 'https://x.com/' }}
         category="Trabajo"
-        priority="medium"
-        tags={['atajos']}
+        read
+        onmarkunread={noop}
         onback={noop}
         onclassify={noop}
         ondiscard={noop}
@@ -375,7 +333,6 @@
       <ReadingView
         barTitle="Instagram"
         category="Recetas"
-        tags={['otoño', 'cena']}
         onback={noop}
         onclassify={noop}
         ondiscard={noop}
@@ -394,7 +351,6 @@
         barTitle="X"
         link={{ label: 'Abrir en X', href: 'https://x.com/' }}
         category="Trabajo"
-        priority="low"
         onback={noop}
         onclassify={noop}
         ondiscard={noop}
@@ -462,17 +418,12 @@
     ? 'reddit.com/r/Madrid/comments/1h2k…'
     : 'Crema de calabaza asada con comino y yogur'}
   thumbnail={{ tone: 4 }}
-  {priority}
+  {starred}
   {categories}
   {category}
-  {tags}
-  {tagSuggestions}
-  bind:tagQuery
-  onpriority={(value) => (priority = value)}
+  onstar={(value) => (starred = value)}
   oncategory={(id) => (category = id)}
   oncreatecategory={createCategory}
-  ontagadd={(name) => (tags = [...tags, name])}
-  ontagremove={(name) => (tags = tags.filter((tag) => tag !== name))}
   ondone={() => (sheet = null)}
   onclose={() => (sheet = null)}
 />

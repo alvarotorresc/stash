@@ -1,8 +1,8 @@
 import { getContext, setContext } from 'svelte';
-import type { TagSuggestion, UndoToastData } from '@stash/ui';
+import type { UndoToastData } from '@stash/ui';
 import { changeMessage } from './attempt';
 import { Router } from './router.svelte';
-import type { Category, Item, Session, StashService, Status, TagInfo, Undo } from './service';
+import type { Category, Item, Session, StashService, Undo } from './service';
 
 /** The save sheet: just shared, waiting offline, or classifying an existing item. */
 export interface SheetState {
@@ -16,8 +16,6 @@ interface UndoAction {
   id: UndoToastData['id'];
   undo: Undo;
 }
-
-const MAX_TAG_SUGGESTIONS = 4;
 
 /**
  * Reactive state shared by the screens. It reads through the service, keeps
@@ -33,14 +31,13 @@ export class AppState {
   ready = $state(false);
   items = $state<Item[]>([]);
   categories = $state<Category[]>([]);
-  tags = $state<TagInfo[]>([]);
   online = $state(true);
   /** First load of the data: true until the first answer arrives. */
   loading = $state(true);
   loadFailed = $state(false);
 
   /** The tab chosen on Home; kept while the app is open, not saved. */
-  homeTab = $state<Status>('pending');
+  homeTab = $state<'pending' | 'read'>('pending');
 
   sheet = $state<SheetState | null>(null);
   toast = $state<UndoToastData | null>(null);
@@ -77,19 +74,16 @@ export class AppState {
     if (!this.session) {
       this.items = [];
       this.categories = [];
-      this.tags = [];
       this.loading = true;
       return;
     }
     try {
-      const [items, categories, tags] = await Promise.all([
+      const [items, categories] = await Promise.all([
         this.service.listItems(),
         this.service.listCategories(),
-        this.service.listTags(),
       ]);
       this.items = items;
       this.categories = categories;
-      this.tags = tags;
       this.loadFailed = false;
     } catch {
       this.loadFailed = true;
@@ -109,16 +103,6 @@ export class AppState {
 
   categoryName(id: string | null) {
     return id ? this.categories.find((category) => category.id === id)?.name : undefined;
-  }
-
-  /** Tags already used that start with or contain the text, most used first. */
-  tagSuggestions(query: string, exclude: string[] = []): TagSuggestion[] {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return [];
-    return this.tags
-      .filter((tag) => tag.name.toLowerCase().includes(needle) && !exclude.includes(tag.name))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, MAX_TAG_SUGGESTIONS);
   }
 
   /** Sharing already saves: the sheet only offers to classify. */
@@ -169,22 +153,23 @@ export class AppState {
 
   /** Marks it read; returns false when it could not (the failure says why). */
   markRead(id: string): Promise<boolean> {
-    return this.#setStatus(id, 'read', 'Marcado como leído');
+    return this.#withUndo('Marcado como leído', () => this.service.setRead(id, true));
   }
 
-  /** Back to pending, from read or discarded. */
-  restore(id: string): Promise<boolean> {
-    return this.#setStatus(id, 'pending', 'Vuelto a pendientes');
+  /** Back to unread. */
+  markUnread(id: string): Promise<boolean> {
+    return this.#withUndo('Marcado sin leer', () => this.service.setRead(id, false));
   }
 
+  /** Discarding deletes the item; Deshacer brings it back. */
   discard(id: string): Promise<boolean> {
-    return this.#setStatus(id, 'discarded', 'Descartado');
+    return this.#withUndo('Descartado', () => this.service.deleteItem(id));
   }
 
-  async #setStatus(id: string, status: Status, message: string): Promise<boolean> {
+  async #withUndo(message: string, run: () => Promise<Undo>): Promise<boolean> {
     let undo: Undo | undefined;
     const done = await this.change(async () => {
-      undo = await this.service.setStatus(id, status);
+      undo = await run();
     });
     if (undo) this.#showUndo(message, undo);
     return done;

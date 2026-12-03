@@ -1,19 +1,17 @@
 <script lang="ts">
-  import { SaveSheet, type Priority } from '@stash/ui';
+  import { SaveSheet } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
   import type { SheetState } from '../lib/app.svelte';
   import type { Classification } from '../lib/service';
 
   const app = useApp();
 
-  let tagQuery = $state('');
   // Keeps the last item while the sheet slides out.
   let last = $state<SheetState | null>(null);
 
   $effect(() => {
     if (app.sheet) {
       last = app.sheet;
-      tagQuery = '';
     }
   });
 
@@ -50,17 +48,12 @@
     duplicate={last.duplicate}
     title={item.title}
     thumbnail={item.thumbnail}
-    priority={item.priority}
+    starred={item.starred}
     categories={app.categories}
     category={item.categoryId}
-    tags={item.tags}
-    tagSuggestions={app.tagSuggestions(tagQuery, item.tags)}
-    bind:tagQuery
-    onpriority={(priority: Priority | null) => change({ priority })}
+    onstar={(starred) => change({ starred })}
     oncategory={(categoryId) => change({ categoryId })}
     oncreatecategory={createCategory}
-    ontagadd={(name) => change({ tags: [...item.tags, name] })}
-    ontagremove={(name) => change({ tags: item.tags.filter((tag) => tag !== name) })}
     onopen={open}
     ondone={() => app.closeSheet()}
     onclose={() => app.closeSheet()}

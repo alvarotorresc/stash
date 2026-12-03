@@ -1,4 +1,4 @@
-import type { ImageData, PasswordStrength, Priority, SanitizedHtml, Tone } from '@stash/ui';
+import type { ImageData, PasswordStrength, SanitizedHtml, Tone } from '@stash/ui';
 
 /**
  * Everything the screens need from Stash. Screens only talk to this interface:
@@ -7,18 +7,12 @@ import type { ImageData, PasswordStrength, Priority, SanitizedHtml, Tone } from 
  */
 
 export type Source = 'web' | 'x' | 'reddit' | 'instagram' | 'tiktok';
-export type Status = 'pending' | 'read' | 'discarded';
+export type ItemType = 'reel' | 'video' | 'post' | 'article';
 
 export interface Category {
   id: string;
   name: string;
   /** Saved items in this category. */
-  count: number;
-}
-
-export interface TagInfo {
-  name: string;
-  /** Saved items that use the tag. */
   count: number;
 }
 
@@ -30,14 +24,17 @@ export interface Item {
   source: Source;
   /** Domain, subreddit or account, for example "r/askspain". */
   origin: string;
-  priority: Priority | null;
+  type: ItemType;
+  /** Marked as important. */
+  starred: boolean;
   categoryId: string | null;
-  tags: string[];
-  status: Status;
+  /** The user's own text. */
+  note: string;
+  read: boolean;
   /** Milliseconds since the epoch. */
   savedAt: number;
-  /** When it was last marked read, discarded or pending again (milliseconds); null if never. */
-  statusChangedAt: number | null;
+  /** When it was marked read (milliseconds); null while unread, or if the date was not kept. */
+  readAt: number | null;
   /** Saved offline, waiting to upload and to be read. */
   queued: boolean;
   thumbnail: { src?: string; tone: Tone };
@@ -66,18 +63,17 @@ export interface ItemDetail extends Item {
 }
 
 export interface Classification {
-  priority?: Priority | null;
+  starred?: boolean;
   categoryId?: string | null;
-  tags?: string[];
 }
 
 export interface SearchFilters {
   query: string;
-  status: Status | 'all';
+  read: boolean | 'all';
+  starred: boolean | 'all';
   source: Source | 'all';
   /** A category id, "none" for items without one, or "all". */
   category: string;
-  priority: Priority | 'all';
 }
 
 export interface SearchResult {
@@ -160,8 +156,10 @@ export interface StashService {
    */
   save(url: string): Promise<SavedItem>;
   classify(id: string, change: Classification): Promise<void>;
-  /** Marks read, discarded or pending. Returns the undo, which restores the previous status. */
-  setStatus(id: string, status: Status): Promise<Undo>;
+  /** Marks read or unread. Returns the undo, which restores the previous mark. */
+  setRead(id: string, read: boolean): Promise<Undo>;
+  /** Deletes the item. Returns the undo, which brings it back. */
+  deleteItem(id: string): Promise<Undo>;
   search(filters: SearchFilters): Promise<SearchResult[]>;
 
   // Categories, in order of importance.
@@ -171,11 +169,6 @@ export interface StashService {
   /** Its items lose the category; nothing is deleted. */
   deleteCategory(id: string): Promise<void>;
   reorderCategories(ids: string[]): Promise<void>;
-
-  // Tags.
-  listTags(): Promise<TagInfo[]>;
-  renameTag(name: string, newName: string): Promise<void>;
-  deleteTag(name: string): Promise<void>;
 
   /** Everything the account holds, as a file. */
   exportAll(): Promise<Blob>;

@@ -3,6 +3,8 @@ import {
   CryptoError,
   createIndexedDbDataKeyStore,
   createMemorySessionStore,
+  encryptRecord,
+  toBase64Url,
   type SessionStore,
 } from '@stash/core';
 import { SyncError, createIndexedDbRecordCache } from '@stash/core/sync';
@@ -340,8 +342,9 @@ describe('createStash', () => {
         const first = await phone.stash.save(URL_A);
         await phone.stash.idle();
         await phone.stash.change(async (sync) => {
-          await sync.classify(first.id, { priority: 'high', tags: ['cocina'] });
-          await sync.setStatus(first.id, 'read');
+          await sync.classify(first.id, { starred: true });
+          await sync.editItem(first.id, { note: 'con ajo' });
+          await sync.setRead(first.id, true);
         });
         return { backend, phone, first, reads: backend.extracted.length };
       }
@@ -359,14 +362,29 @@ describe('createStash', () => {
           reads: backend.extracted.length - reads,
           listed: phone.stash.sync.listItems().length,
           title: item?.title,
-          sorted: [item?.priority, item?.tags.map((tag) => tag.name), item?.status],
+          sorted: [item?.starred, item?.note, item?.read],
         }).toEqual({
           returned: [first.id, true],
           reads: 1,
           listed: 1,
           title: 'La despensa, ampliada',
-          sorted: ['high', ['cocina'], 'read'],
+          sorted: [true, 'con ajo', true],
         });
+      });
+
+      it('should keep a title edited by hand when the link is read again', async () => {
+        const { backend, phone, first } = await sorted();
+        await phone.stash.change((sync) => sync.editItem(first.id, { title: 'Mi despensa' }));
+        articleAt(backend, URL_A, 'La despensa, ampliada');
+
+        await phone.stash.save(URL_A);
+        await phone.stash.idle();
+        const item = phone.stash.sync.getItem(first.id);
+
+        expect([item?.title, item?.preview?.title]).toEqual([
+          'Mi despensa',
+          'La despensa, ampliada',
+        ]);
       });
 
       it('should leave what it had when the new read fails', async () => {
@@ -514,16 +532,16 @@ describe('createStash', () => {
       articleAt(backend, URL_A, 'La despensa');
 
       const saved = await phone.stash.save(URL_A);
-      await phone.stash.change((sync) => sync.classify(saved.id, { priority: 'high' }));
+      await phone.stash.change((sync) => sync.classify(saved.id, { starred: true }));
       await phone.stash.idle();
       const laptop = device(backend);
       await laptop.stash.login({ email: EMAIL, password: PASSWORD });
       await laptop.stash.idle();
       const synced = laptop.stash.sync.getItem(saved.id);
 
-      expect({ title: synced?.title, priority: synced?.priority }).toEqual({
+      expect({ title: synced?.title, starred: synced?.starred }).toEqual({
         title: 'La despensa',
-        priority: 'high',
+        starred: true,
       });
     });
 
@@ -559,7 +577,7 @@ describe('createStash', () => {
       backend.accounts.sessions.clear();
 
       const code = await codeOf(
-        phone.stash.change((sync) => sync.classify(saved.id, { priority: 'low' })),
+        phone.stash.change((sync) => sync.classify(saved.id, { starred: true })),
       );
 
       expect({ code, session: await phone.stash.session() }).toEqual({
@@ -572,15 +590,85 @@ describe('createStash', () => {
       const { backend, phone } = await registered();
       const saved = await phone.stash.save(URL_A);
       backend.online = false;
-      const offline = await codeOf(phone.stash.change((sync) => sync.setStatus(saved.id, 'read')));
+      const offline = await codeOf(phone.stash.change((sync) => sync.setRead(saved.id, true)));
       backend.online = true;
 
-      await phone.stash.change((sync) => sync.setStatus(saved.id, 'read'));
+      await phone.stash.change((sync) => sync.setRead(saved.id, true));
 
-      expect({ offline, status: phone.stash.sync.getItem(saved.id)?.status }).toEqual({
+      expect({ offline, read: phone.stash.sync.getItem(saved.id)?.read }).toEqual({
         offline: 'OFFLINE',
-        status: 'read',
+        read: true,
       });
+    });
+  });
+
+  describe('records of the previous version', () => {
+    /** Uploads a version 1 item and a version 1 tag, as the previous version wrote them. */
+    async function uploadLegacy(backend: FakeBackend, factory: IDBFactory) {
+      const key = await createIndexedDbDataKeyStore({ indexedDB: factory }).load();
+      if (key === null) throw new Error('no data key');
+      const plaintext = (json: object) => {
+        const body = new TextEncoder().encode(JSON.stringify(json));
+        const bytes = new Uint8Array(5 + body.length);
+        bytes[0] = 1;
+        new DataView(bytes.buffer).setUint32(1, body.length);
+        bytes.set(body, 5);
+        return bytes;
+      };
+      const item = {
+        v: 1,
+        kind: 'item',
+        url: URL_A,
+        source: 'web',
+        preview: null,
+        content: null,
+        categoryId: null,
+        tagIds: ['aaaaaaaa-0000-4000-8000-000000000001'],
+        priority: 'high',
+        status: 'read',
+        savedAt: 1,
+        updatedAt: 1,
+        statusChangedAt: 9,
+        thumbnailType: null,
+      };
+      const tag = { v: 1, kind: 'tag', name: 'cocina', createdAt: 1 };
+      const rows = [
+        ['aaaaaaaa-0000-4000-8000-000000000002', 'item', item],
+        ['aaaaaaaa-0000-4000-8000-000000000001', 'tag', tag],
+      ] as const;
+      const operations = [];
+      for (const [id, kind, json] of rows) {
+        const blob = await encryptRecord(key, id, plaintext(json));
+        operations.push({ op: 'create', id, kind, blob: toBase64Url(blob) });
+      }
+      await backend.fetch('https://stash.test/api/records', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await sessionToken(backend)}` },
+        body: JSON.stringify({ operations }),
+      });
+    }
+
+    async function sessionToken(backend: FakeBackend): Promise<string> {
+      const [token] = [...backend.accounts.sessions.keys()];
+      return token ?? '';
+    }
+
+    it('should migrate them when it refreshes, and not write again afterwards', async () => {
+      const { backend, phone } = await registered();
+      await uploadLegacy(backend, phone.factory);
+
+      await phone.stash.refresh();
+      const pushes = backend.records.pushes.length;
+      await phone.stash.refresh();
+      const item = phone.stash.sync.listItems()[0];
+
+      expect({
+        item: [item?.read, item?.starred, item?.note],
+        tagGone: [...backend.records.rows(EMAIL).values()].filter(
+          ({ kind, blob }) => kind === 'tag' && blob !== null,
+        ).length,
+        rewrites: backend.records.pushes.length - pushes,
+      }).toEqual({ item: [true, true, 'Etiquetas: cocina'], tagGone: 0, rewrites: 0 });
     });
   });
 

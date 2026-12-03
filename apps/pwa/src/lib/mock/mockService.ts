@@ -6,13 +6,12 @@ import {
   type Classification,
   type Item,
   type ItemDetail,
+  type ItemType,
   type SearchFilters,
   type SearchResult,
   type Session,
   type Source,
   type StashService,
-  type Status,
-  type TagInfo,
 } from '../service';
 import { SEED_ACCOUNT, SEED_CATEGORIES, seedItems } from './seed';
 
@@ -75,6 +74,12 @@ function sourceOf(url: URL): Source {
   return 'web';
 }
 
+function typeOf(url: URL, source: Source): ItemType {
+  if (source === 'tiktok') return 'video';
+  if (source === 'instagram') return url.pathname.startsWith('/reel') ? 'reel' : 'post';
+  return source === 'web' ? 'article' : 'post';
+}
+
 function originOf(url: URL, source: Source): string {
   const parts = url.pathname.split('/').filter(Boolean);
   if (source === 'reddit' && parts[0] === 'r' && parts[1]) return `r/${parts[1]}`;
@@ -121,7 +126,7 @@ export function createMockService(options: MockOptions = {}): StashService {
   function summary(detail: ItemDetail): Item {
     const { content, ...item } = detail;
     void content;
-    return { ...item, tags: [...item.tags] };
+    return { ...item };
   }
 
   function signIn(email: string) {
@@ -296,12 +301,13 @@ export function createMockService(options: MockOptions = {}): StashService {
         title: display,
         source,
         origin: originOf(url, source),
-        priority: null,
+        type: typeOf(url, source),
+        starred: false,
         categoryId: null,
-        tags: [],
-        status: 'pending',
+        note: '',
+        read: false,
         savedAt: now(),
-        statusChangedAt: null,
+        readAt: null,
         queued: !online,
         thumbnail: { tone: ((nextId % 4) + 1) as 1 | 2 | 3 | 4 },
         content: online
@@ -317,26 +323,40 @@ export function createMockService(options: MockOptions = {}): StashService {
       await wait();
       requireConnection();
       const item = find(id);
-      if (change.priority !== undefined) item.priority = change.priority;
+      if (change.starred !== undefined) item.starred = change.starred;
       if (change.categoryId !== undefined) item.categoryId = change.categoryId;
-      if (change.tags !== undefined) item.tags = [...new Set(change.tags)];
       notify();
     },
 
-    async setStatus(id, status: Status) {
+    async setRead(id, read) {
       await wait();
       requireConnection();
       const item = find(id);
-      const before = { status: item.status, changedAt: item.statusChangedAt };
-      item.status = status;
-      item.statusChangedAt = now();
+      const before = { read: item.read, readAt: item.readAt };
+      item.read = read;
+      item.readAt = read ? now() : null;
       notify();
       return async () => {
         await wait();
         requireConnection();
         const again = find(id);
-        again.status = before.status;
-        again.statusChangedAt = before.changedAt;
+        again.read = before.read;
+        again.readAt = before.readAt;
+        notify();
+      };
+    },
+
+    async deleteItem(id) {
+      await wait();
+      requireConnection();
+      const index = items.findIndex((candidate) => candidate.id === id);
+      const removed = find(id);
+      items = items.filter((candidate) => candidate !== removed);
+      notify();
+      return async () => {
+        await wait();
+        requireConnection();
+        items = [...items.slice(0, index), removed, ...items.slice(index)];
         notify();
       };
     },
@@ -346,9 +366,9 @@ export function createMockService(options: MockOptions = {}): StashService {
       const query = fold(filters.query.trim());
       const results: SearchResult[] = [];
       for (const item of items) {
-        if (filters.status !== 'all' && item.status !== filters.status) continue;
+        if (filters.read !== 'all' && item.read !== filters.read) continue;
+        if (filters.starred !== 'all' && item.starred !== filters.starred) continue;
         if (filters.source !== 'all' && item.source !== filters.source) continue;
-        if (filters.priority !== 'all' && item.priority !== filters.priority) continue;
         if (filters.category === 'none' && item.categoryId !== null) continue;
         if (
           filters.category !== 'all' &&
@@ -416,36 +436,6 @@ export function createMockService(options: MockOptions = {}): StashService {
       requireConnection();
       const byId = new Map(categories.map((category) => [category.id, category]));
       categories = ids.map((id) => byId.get(id)).filter((category) => category !== undefined);
-      notify();
-    },
-
-    async listTags() {
-      await wait();
-      const counts = new Map<string, number>();
-      for (const item of items) {
-        for (const tag of item.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-      return [...counts]
-        .map(([name, count]): TagInfo => ({ name, count }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
-    },
-
-    async renameTag(name, newName) {
-      await wait();
-      requireConnection();
-      const target = newName.trim();
-      for (const item of items) {
-        if (item.tags.includes(name)) {
-          item.tags = [...new Set(item.tags.map((tag) => (tag === name ? target : tag)))];
-        }
-      }
-      notify();
-    },
-
-    async deleteTag(name) {
-      await wait();
-      requireConnection();
-      for (const item of items) item.tags = item.tags.filter((tag) => tag !== name);
       notify();
     },
 

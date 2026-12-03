@@ -69,14 +69,14 @@ describe('the apps client against the Worker', () => {
       code: recoveryCode.length > 0,
       queued: saved.queued,
       phone: { url: onPhone?.url, read: onPhone?.preview !== null, kind: onPhone?.content?.kind },
-      laptop: { url: onLaptop?.url, status: onLaptop?.status, title: onLaptop?.title },
+      laptop: { url: onLaptop?.url, read: onLaptop?.read, title: onLaptop?.title },
       afterLogout: { session: await laptop.session(), items: laptop.sync.listItems().length },
       phoneStillIn: (await phone.session())?.email,
     }).toEqual({
       code: true,
       queued: false,
       phone: { url: LINK, read: true, kind: 'none' },
-      laptop: { url: LINK, status: 'pending', title: LINK },
+      laptop: { url: LINK, read: false, title: LINK },
       afterLogout: { session: null, items: 0 },
       phoneStillIn: 'ada@example.com',
     });

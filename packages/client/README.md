@@ -17,20 +17,20 @@ const stash = createStash({ sessionStore: createWebStorageSessionStore(localStor
 
 if (await stash.session()) await stash.start(); // unlocked: cache, then sync in the background
 await stash.save(url); // saved at once; read in the background
-await stash.change((sync) => sync.classify(id, { priority: 'high' }));
+await stash.change((sync) => sync.classify(id, { starred: true }));
 stash.sync.listItems(); // reads go straight to the sync client
 ```
 
-| Method                                        | What it does                                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `session()`                                   | The session when the data key is unlocked too; `null` means "ask for the password".   |
-| `lastEmail()`                                 | The email of the last session on the device, also once expired.                       |
-| `register` / `login` / `recover`              | Password entries. `register` and `recover` return a recovery code to show once.       |
-| `changePassword` / `logout` / `deleteAccount` | Logout and deletion forget the data key, the cache and the queue.                     |
-| `start()` / `refresh()`                       | Load the cache (offline too) / upload the queue, pull and read unread links.          |
-| `save(url, { read }?)`                        | Saves at once and reads the page in the background, or stores the `read` it is given. |
-| `change(run)`                                 | Runs a change through the sync client, one at a time.                                 |
-| `subscribe` / `isOnline` / `idle` / `dispose` | Change notifications, connection, pending background work, stop listening to events.  |
+| Method                                        | What it does                                                                                        |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `session()`                                   | The session when the data key is unlocked too; `null` means "ask for the password".                 |
+| `lastEmail()`                                 | The email of the last session on the device, also once expired.                                     |
+| `register` / `login` / `recover`              | Password entries. `register` and `recover` return a recovery code to show once.                     |
+| `changePassword` / `logout` / `deleteAccount` | Logout and deletion forget the data key, the cache and the queue.                                   |
+| `start()` / `refresh()`                       | Load the cache (offline too) / upload the queue, pull, migrate older records and read unread links. |
+| `save(url, { read }?)`                        | Saves at once and reads the page in the background, or stores the `read` it is given.               |
+| `change(run)`                                 | Runs a change through the sync client, one at a time.                                               |
+| `subscribe` / `isOnline` / `idle` / `dispose` | Change notifications, connection, pending background work, stop listening to events.                |
 
 ## Behaviour
 

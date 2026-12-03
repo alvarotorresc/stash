@@ -106,14 +106,17 @@ export interface Stash {
    * Once per unlocked session: calling it again returns the same start.
    */
   start(): Promise<void>;
-  /** Uploads the queue, pulls changes and reads links still unread. Never throws. */
+  /**
+   * Uploads the queue, pulls changes, migrates what older versions wrote and reads links still
+   * unread. Never throws.
+   */
   refresh(): Promise<void>;
   /**
    * Saves a link at once (queued without connection or when the server fails) and reads it in
    * the background: the save never waits for the page and is never lost because of it. A link
    * already saved creates nothing: the existing item comes back with `alreadySaved: true` and its
    * page is read again in the background (the given `read`, or the proxy), which refreshes its
-   * preview and content but not its category, priority, tags or status. The new read counts
+   * preview and content but not its category, star, note or read mark. The new read counts
    * against the extraction limit and as one edit, like any other. Offline, or while the item
    * still waits in the queue, nothing is read: the refresh is not queued.
    */
@@ -436,8 +439,11 @@ export function createStash(options: StashOptions = {}): Stash {
     round += 1;
     try {
       await guard(() => sync.sync());
+      // Only after a complete pull: the tags an item used can arrive after the item.
+      await change((client) => client.migrate());
     } catch {
-      // Offline or the server failed: the cache still shows everything.
+      // Offline or the server failed: the cache still shows everything, and the next refresh
+      // migrates what is left.
     }
     await readUnread();
     await backfillThumbnails();

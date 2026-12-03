@@ -4,11 +4,15 @@
  * through `@stash/core/sync-protocol`.
  *
  * The server only ever sees encrypted blobs: what a record holds, including its title, URL,
- * category or tags, lives inside the blob.
+ * category or note, lives inside the blob.
  */
 
 export const RECORDS_PATH = '/api/records';
 
+/**
+ * `tag` is no longer written: tags were dropped from the model. The kind stays valid so that
+ * clients can delete the tag records of older accounts and the server keeps accepting them.
+ */
 export const RECORD_KINDS = ['item', 'category', 'tag'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
