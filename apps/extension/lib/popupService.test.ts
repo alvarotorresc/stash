@@ -226,25 +226,19 @@ describe('saving the open tab', () => {
     );
   });
 
-  it('should classify what it saved and offer the categories and tags', async () => {
+  it('should classify what it saved and offer the categories', async () => {
     const { service, stash } = await signedIn();
     const saved = await service.save({ url: URL_A, title: 'A', html: articleHtml('A') });
     const category = await stash.change((sync) => sync.createCategory('Casa'));
 
-    await service.classify(saved.id, {
-      priority: 'high',
-      categoryId: category.id,
-      tags: ['orden'],
-    });
+    await service.classify(saved.id, { starred: true, categoryId: category.id });
 
     expect({
       categories: await service.listCategories(),
-      tags: await service.listTags(),
-      item: stash.sync.getItem(saved.id)?.priority,
+      item: [stash.sync.getItem(saved.id)?.starred, stash.sync.getItem(saved.id)?.categoryId],
     }).toEqual({
       categories: [{ id: category.id, name: 'Casa' }],
-      tags: [{ name: 'orden', count: 1 }],
-      item: 'high',
+      item: [true, category.id],
     });
   });
 
@@ -289,10 +283,12 @@ describe('the list and the reading view', () => {
     });
   });
 
-  it('should not list what was marked read or discarded', async () => {
+  it('should not list what was marked read or deleted', async () => {
     const { service, stash } = await signedIn();
-    const saved = await service.save({ url: URL_A, title: 'A', html: articleHtml('A') });
-    await stash.change((sync) => sync.setStatus(saved.id, 'discarded'));
+    const read = await service.save({ url: URL_A, title: 'A', html: articleHtml('A') });
+    const gone = await service.save({ url: URL_B, title: 'B', html: articleHtml('B') });
+    await stash.change((sync) => sync.setRead(read.id, true));
+    await stash.change((sync) => sync.deleteItem(gone.id));
 
     expect(await service.listItems()).toEqual([]);
   });

@@ -1,4 +1,4 @@
-import type { Priority, SanitizedHtml, TagSuggestion, Tone } from '@stash/ui';
+import type { SanitizedHtml, Tone } from '@stash/ui';
 
 /**
  * What the popup needs from Stash. Smaller than the PWA's service: the popup signs in, saves
@@ -30,16 +30,15 @@ export interface SavedItem {
   title: string;
   /** Domain shown under the title. */
   domain: string;
-  priority: Priority | null;
+  /** Marked as important. */
+  starred: boolean;
   categoryId: string | null;
-  tags: string[];
   thumbnail: { src?: string; tone: Tone };
 }
 
 export interface Classification {
-  priority?: Priority | null;
+  starred?: boolean;
   categoryId?: string | null;
-  tags?: string[];
 }
 
 /** An item just saved: `alreadySaved` when that link was already in Stash and nothing was created. */
@@ -99,8 +98,6 @@ export interface PopupService {
   savePendingLinks(): Promise<number>;
   classify(id: string, change: Classification): Promise<void>;
   listCategories(): Promise<{ id: string; name: string }[]>;
-  /** Tags already used, most used first. */
-  listTags(): Promise<TagSuggestion[]>;
   /** Links still to read, newest first. */
   listItems(): Promise<ListedItem[]>;
   getItem(id: string): Promise<ItemDetail | null>;
