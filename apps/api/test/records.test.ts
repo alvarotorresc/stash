@@ -751,18 +751,29 @@ describe('/api/records', () => {
 
     it('should count pulls per account and answer 429 over the limit', async () => {
       const { token } = await register();
-      for (let index = 0; index < LIMITS.recordsPull.account.max; index += 1) {
-        await call(RECORDS_PATH, { token });
-      }
+      const key = await counterKey('recordsPull', 'account', await userIdOf(token));
+      await call(RECORDS_PATH, { token });
+      await call(RECORDS_PATH, { token });
+      const counted = await countOf(key);
+      // Jump the counter to the limit instead of sending every pull one by one.
+      await env.DB.prepare('UPDATE rate_limits SET count = ? WHERE key = ?')
+        .bind(LIMITS.recordsPull.account.max, key)
+        .run();
 
       const pulled = await call(RECORDS_PATH, { token });
       const pushed = await pushRaw(token, { operations: [create()] });
 
       expect({
+        counted,
         pulled: await errorOf(pulled),
         retryAfter: Number(pulled.headers.get('Retry-After')) > 0,
         pushed: pushed.status,
-      }).toEqual({ pulled: { status: 429, code: 'RATE_LIMITED' }, retryAfter: true, pushed: 200 });
+      }).toEqual({
+        counted: 2,
+        pulled: { status: 429, code: 'RATE_LIMITED' },
+        retryAfter: true,
+        pushed: 200,
+      });
     });
 
     it('should count a push by the weight of its operations', async () => {
