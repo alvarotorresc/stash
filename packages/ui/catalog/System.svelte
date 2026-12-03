@@ -5,7 +5,6 @@
     Button,
     ChipRow,
     DestinationButton,
-    DetailBlock,
     FilterChip,
     Icon,
     SavedCard,
@@ -24,7 +23,8 @@
     `data:image/svg+xml,${encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${color}"/></svg>`,
     )}`;
-  const colors = ['#d9a878', '#a9c28a', '#e3b0a8', '#e8cf85', '#9fc3c8', '#c79c86'];
+  // The placeholder tones (--t1 to --t4), as the light theme has them.
+  const colors = ['#d6e2d6', '#e6e2d3', '#d9dde6', '#ecdcd3', '#d6e2d6', '#d9dde6'];
   const covers = colors.map(picture);
 
   const tokens = [
@@ -313,17 +313,6 @@
     <BottomBar active={tab} tabs={bar} onnavigate={(next) => (tab = next)} />
   </div>
 
-  <h3>Bloques de la ficha</h3>
-  <div class="blocks">
-    <DetailBlock>
-      <p class="serif" style:font-size="26px">Tarta de queso al horno sin base</p>
-      <p class="muted">@lacocinadeinma en Instagram, guardado hace 3 días</p>
-    </DetailBlock>
-    <DetailBlock label="Nota propia">Usar el molde de 20 cm.</DetailBlock>
-    <DetailBlock variant="row" label="Recetas › Postres" hint="Cambiar" onclick={noop} />
-    <DetailBlock variant="row" label="Visto" hint="Sin ver" />
-  </div>
-
   <h3>Botones</h3>
   <div class="blocks">
     <Button variant="primary" block onclick={noop}>Abrir original</Button>
@@ -400,13 +389,8 @@
     gap: 6px;
     padding: 0 16px;
   }
-  .stack p,
-  .muted {
+  .stack p {
     margin: 0;
-  }
-  .muted {
-    color: var(--muted);
-    font-size: var(--fs-desc);
   }
   .icons {
     display: grid;

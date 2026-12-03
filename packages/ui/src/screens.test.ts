@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AccountForm,
   Dialog,
-  FilterSelect,
   Highlight,
   ItemRow,
   SearchField,
@@ -23,41 +22,6 @@ describe('SearchField', () => {
 
     expect(input.getAttribute('enterkeyhint')).toBe('search');
     expect((input as HTMLInputElement).value).toBe('abono');
-  });
-});
-
-describe('FilterSelect', () => {
-  const options = [
-    { value: 'all', label: 'Todo' },
-    { value: 'reddit', label: 'Reddit' },
-  ];
-
-  it('should show the chosen option and report changes', async () => {
-    const onchange = vi.fn();
-    const { container } = render(FilterSelect, {
-      label: 'Origen',
-      value: 'all',
-      options,
-      onchange,
-    });
-    const select = screen.getByRole('combobox', { name: 'Origen' }) as HTMLSelectElement;
-
-    await fireEvent.change(select, { target: { value: 'reddit' } });
-
-    expect(onchange).toHaveBeenCalledWith('reddit');
-    expect(container.querySelector('.on')).toBeNull();
-  });
-
-  it('should look active when a filter is applied', () => {
-    const { container } = render(FilterSelect, {
-      label: 'Origen',
-      value: 'reddit',
-      options,
-      onchange: () => {},
-      active: true,
-    });
-
-    expect(container.querySelector('.filter.on')).toBeTruthy();
   });
 });
 

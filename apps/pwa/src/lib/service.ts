@@ -177,6 +177,16 @@ export interface StashService {
   /** Everything the account holds, as a file. */
   exportAll(): Promise<Blob>;
 
+  /**
+   * Items discarded in the previous version. They are hidden, not deleted: they stay until the
+   * person confirms `deleteDiscarded`.
+   */
+  discardedCount(): Promise<number>;
+  /** Only those, as a file in the same format as `exportAll` uses for them. */
+  exportDiscarded(): Promise<Blob>;
+  /** Deletes them for good; resolves with how many were deleted. */
+  deleteDiscarded(): Promise<number>;
+
   // Connection.
   isOnline(): boolean;
   /** Called after any change (data, session or connection). Returns the unsubscribe. */

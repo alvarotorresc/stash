@@ -272,12 +272,12 @@ describe('Manage categories', () => {
   });
 
   describe('without a connection', () => {
-    it('should say why and ignore every change', async () => {
+    it('should ignore every change and leave the notice to the global one', async () => {
       const { app } = await renderApp('#/categorias/gestionar', { online: false });
       const before = JSON.stringify(app.categories);
 
-      expect(screen.getAllByText('Sin conexión').length).toBeGreaterThan(0);
-      expect(screen.getByText(/Para crear o cambiar algo hace falta red/)).toBeTruthy();
+      expect(screen.getAllByText('Sin conexión')).toHaveLength(1);
+      expect(screen.queryByText(/Para crear o cambiar algo hace falta red/)).toBeNull();
       const buttons = [
         screen.getByRole('button', { name: 'Bajar Trabajo' }),
         screen.getByRole('button', { name: 'Editar Casa' }),

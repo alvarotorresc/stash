@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BottomBar, EmptyState, LoadingRows, SubpageBar, UndoToast, toastMotion } from './index';
+import { BottomBar, EmptyState, SubpageBar, UndoToast, toastMotion } from './index';
 
 describe('BottomBar', () => {
   it('should mark the active tab as the current page', () => {
@@ -96,7 +96,7 @@ describe('UndoToast', () => {
     const { rerender } = render(UndoToast, { toast: first, onundo: () => {}, onexpire });
 
     await vi.advanceTimersByTimeAsync(4000);
-    await rerender({ toast: { id: 2, message: 'Descartado' } });
+    await rerender({ toast: { id: 2, message: 'Borrado' } });
     await vi.advanceTimersByTimeAsync(4000);
     expect(onexpire).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
@@ -160,20 +160,5 @@ describe('EmptyState', () => {
 
     expect(screen.getByRole('heading', { name: 'Lo tienes todo leído' })).toBeTruthy();
     expect(screen.getByText('Comparte un enlace a Stash.')).toBeTruthy();
-  });
-});
-
-describe('LoadingRows', () => {
-  it('should announce loading and draw row-shaped blocks', () => {
-    const { container } = render(LoadingRows, { groups: 1, rowsPerGroup: 3 });
-
-    expect(screen.getByRole('status').textContent).toContain('Cargando');
-    expect(container.querySelectorAll('.row')).toHaveLength(3);
-  });
-
-  it('should draw two groups of two by default', () => {
-    const { container } = render(LoadingRows);
-
-    expect(container.querySelectorAll('.row')).toHaveLength(4);
   });
 });

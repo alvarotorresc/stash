@@ -9,7 +9,7 @@
   import ModeSwitch, { type InboxMode } from './inbox/ModeSwitch.svelte';
   import { SETTLE_MS, cardIn, cardOut, digit } from './inbox/motion';
   import OneCard from './inbox/OneCard.svelte';
-  import PlaceSheet from './inbox/PlaceSheet.svelte';
+  import PlaceSheet from './shared/PlaceSheet.svelte';
   import TabLayout from './TabLayout.svelte';
 
   const MODE_KEY = 'stash.inbox-mode';

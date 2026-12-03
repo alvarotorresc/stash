@@ -8,11 +8,13 @@
     /** The item to place; null keeps the sheet closed. */
     itemId: string | null;
     onclose: () => void;
-    /** Called once the item has a category. */
+    /** Called once the item has been placed. */
     onplaced: () => void;
+    /** Offers "Bandeja" to take an item out of its category. */
+    allowInbox?: boolean;
   }
 
-  let { itemId, onclose, onplaced }: Props = $props();
+  let { itemId, onclose, onplaced, allowInbox = false }: Props = $props();
   const app = useApp();
 
   // Keeps the last item while the sheet slides out.
@@ -35,6 +37,10 @@
   async function place(categoryId: string) {
     if (!item) return;
     if (await app.placeUndoable(item.id, categoryId)) onplaced();
+  }
+
+  async function toInbox() {
+    if (item && (await app.place(item.id, null))) onplaced();
   }
 
   async function create(event: SubmitEvent, parentId: string | null) {
@@ -75,6 +81,12 @@
       {/if}
 
       <h3>Todas las categorías</h3>
+      {#if allowInbox && item.categoryId !== null}
+        <button type="button" class="inbox" onclick={toInbox}>
+          <span class="title">Bandeja</span>
+          <span class="count">Sin categoría</span>
+        </button>
+      {/if}
       <div class="shelves">
         {#each tree as node (node.category.id)}
           <section class="shelf" aria-label={node.category.name}>
@@ -154,7 +166,8 @@
   }
   .pill:active,
   .chip:active,
-  .head:active {
+  .head:active,
+  .inbox:active {
     transform: scale(var(--press-scale));
   }
   .n {
@@ -175,6 +188,24 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-block);
     background: var(--bg);
+  }
+  .inbox {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    width: 100%;
+    min-height: var(--target);
+    margin-bottom: var(--gap-block);
+    padding: 0 12px;
+    border: 1.5px dashed var(--board);
+    border-radius: var(--radius-block);
+    background: transparent;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform var(--dur-press) var(--ease-out);
   }
   .head {
     display: flex;
@@ -220,6 +251,7 @@
   @media (prefers-reduced-motion: reduce) {
     .pill,
     .chip,
+    .inbox,
     .head {
       transition: none;
     }

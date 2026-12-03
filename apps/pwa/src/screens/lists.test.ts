@@ -213,6 +213,13 @@ describe('All screen', () => {
     expect(screen.getByRole('button', { name: 'Importantes' })).toBeTruthy();
   });
 
+  it('should not repeat the title at the start of the description on the card', async () => {
+    await renderApp('#/todo');
+
+    expect(within(list()).getByText(/^Cuatro huevos, leche y caramelo/)).toBeTruthy();
+    expect(within(list()).getAllByText(/Flan de huevo en cinco minutos/)).toHaveLength(1);
+  });
+
   it('should search, bold what matched, count the results and clear the search', async () => {
     await renderApp('#/todo');
     const box = screen.getByRole('searchbox', { name: 'Buscar en todo' });

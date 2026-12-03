@@ -33,17 +33,10 @@
   /* Names used by the current screens until they move to the new ones. */
   --line-strong: #7a877e;
   --accent-text: #172125;
-  --accent-soft: #e7e9e3;
-  --amber: #f0b13f;
-  --on-amber: #2a1d00;
-  --amber-soft: #fbe7bd;
-  --on-amber-soft: #3a2900;
   --t1: #d6e2d6;
   --t2: #e6e2d3;
   --t3: #d9dde6;
   --t4: #ecdcd3;
-  --shadow-sheet: none;
-  --shadow-lift: none;
 }
 
 [data-theme='dark'] {
@@ -69,17 +62,10 @@
   --star-on-overlay: #f0b340;
   --line-strong: #62736a;
   --accent-text: #e7ecea;
-  --accent-soft: #222b31;
-  --amber: #f0b13f;
-  --on-amber: #2a1d00;
-  --amber-soft: #3b2e12;
-  --on-amber-soft: #f6dfa6;
   --t1: #24352b;
   --t2: #33301f;
   --t3: #262b35;
   --t4: #3a2a23;
-  --shadow-sheet: none;
-  --shadow-lift: none;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,17 +92,10 @@
     --star-on-overlay: #f0b340;
     --line-strong: #62736a;
     --accent-text: #e7ecea;
-    --accent-soft: #222b31;
-    --amber: #f0b13f;
-    --on-amber: #2a1d00;
-    --amber-soft: #3b2e12;
-    --on-amber-soft: #f6dfa6;
     --t1: #24352b;
     --t2: #33301f;
     --t3: #262b35;
     --t4: #3a2a23;
-    --shadow-sheet: none;
-    --shadow-lift: none;
   }
 }
 
@@ -135,26 +114,14 @@
   --fs-desc: 14px;
   --fs-origin: 12.5px;
   --fs-display: 28px;
-  --fs-read-title: 26px;
-  --fs-read: 18px;
   --fs-word: 18px;
   --fs-input: 16px;
   --fs-button: 16px;
   --fs-title: 16px;
-  --fs-group: 15px;
   --fs-label: 14px;
   --fs-help: 14px;
   --fs-meta: 13px;
   --fs-tab: 13px;
-
-  /* Spacing: 4 px base scale. */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-8: 32px;
 
   /* Named gaps: each container uses one and only one. */
   --gap-list: 8px;
@@ -181,57 +148,31 @@
   --dur-leave: 100ms;
   --dur-fast: 140ms;
   --dur-base: 200ms;
-  --dur-gap: 220ms;
   --dur-slow: 260ms;
   --dur-vt: 240ms;
-  --dur-vt-out: 180ms;
-  --dur-hold: 240ms;
-  --dur-highlight: 900ms;
-  --dur-pulse: 1200ms;
   --dur-moment: 640ms;
-  --dur-undo: 5000ms;
   --stagger: 60ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --shift-s: 6px;
-  --shift-m: 16px;
-  --sheet-y: 100%;
-  --sheet-o0: 1;
   --dur-sheet-in: 260ms;
   --dur-sheet-out: 200ms;
-  --dur-toast: 200ms;
-  --dur-fade: 160ms;
-  --dur-collapse: 220ms;
-  --dur-lift: 150ms;
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --press-scale: 0.97;
-  --lift-scale: 1.02;
 }
 
 /* Reduced motion: no movement or scaling; only short opacity fades remain. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --press-scale: 1;
-    --lift-scale: 1;
     --dur-press: 80ms;
     --dur-leave: 80ms;
     --dur-fast: 120ms;
     --dur-base: 120ms;
     --dur-slow: 120ms;
     --dur-vt: 120ms;
-    --dur-vt-out: 120ms;
     --dur-moment: 200ms;
-    --dur-gap: 120ms;
-    --shift-s: 0px;
-    --shift-m: 0px;
-    --sheet-y: 0%;
-    --sheet-o0: 0;
     --dur-sheet-in: 120ms;
     --dur-sheet-out: 120ms;
-    --dur-toast: 120ms;
-    --dur-fade: 120ms;
-    --dur-collapse: 0ms;
   }
 }

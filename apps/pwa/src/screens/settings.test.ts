@@ -47,6 +47,113 @@ describe('Settings', () => {
     expect(await screen.findByText(/No se ha podido preparar el archivo/)).toBeTruthy();
   });
 
+  describe('discarded in the previous version', () => {
+    const OLD = [
+      { url: 'https://a.example/', title: 'A', source: 'web' as const, tags: [] },
+      { url: 'https://b.example/', title: 'B', source: 'web' as const, tags: ['cocina'] },
+    ];
+
+    it('should not show the block when none are left', async () => {
+      await renderApp('#/ajustes', { discarded: [] });
+
+      expect(screen.queryByText(/de la versión anterior/)).toBeNull();
+    });
+
+    it('should say how many there are', async () => {
+      await renderApp('#/ajustes', { discarded: OLD });
+
+      expect(
+        await screen.findByText('Tienes 2 guardados descartados de la versión anterior.'),
+      ).toBeTruthy();
+    });
+
+    it('should use the singular for one', async () => {
+      await renderApp('#/ajustes', { discarded: OLD.slice(0, 1) });
+
+      expect(
+        await screen.findByText('Tienes 1 guardado descartado de la versión anterior.'),
+      ).toBeTruthy();
+    });
+
+    it('should export only those as a file', async () => {
+      const blobs: Blob[] = [];
+      const createObjectURL = vi.fn((blob: Blob) => {
+        blobs.push(blob);
+        return 'blob:old';
+      });
+      Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      await renderApp('#/ajustes', { discarded: OLD });
+
+      await fireEvent.click(
+        await screen.findByRole('button', { name: /^Exportar Un archivo solo/ }),
+      );
+
+      await waitFor(() => expect(click).toHaveBeenCalledOnce());
+      const data = JSON.parse(await (blobs[0] as Blob).text()) as {
+        discarded: { url: string }[];
+        items?: unknown;
+      };
+      expect(data.discarded.map((entry) => entry.url)).toEqual(OLD.map((entry) => entry.url));
+      expect(data.items).toBeUndefined();
+      click.mockRestore();
+    });
+
+    it('should say when the export fails', async () => {
+      const { service } = await renderApp('#/ajustes', { discarded: OLD });
+      service.exportDiscarded = () => Promise.reject(new Error('no'));
+
+      await fireEvent.click(
+        await screen.findByRole('button', { name: /^Exportar Un archivo solo/ }),
+      );
+
+      expect(await screen.findByText(/No se ha podido preparar el archivo/)).toBeTruthy();
+    });
+
+    it('should ask with the count and delete them only after confirming', async () => {
+      const { service } = await renderApp('#/ajustes', { discarded: OLD });
+      const remove = vi.spyOn(service, 'deleteDiscarded');
+
+      await fireEvent.click(
+        await screen.findByRole('button', { name: /^Borrar Pide confirmación/ }),
+      );
+      const dialog = screen.getByRole('dialog', { name: 'Borrar descartados' });
+      expect(within(dialog).getByText(/Se borran 2 guardados descartados/)).toBeTruthy();
+      await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+      expect(remove).not.toHaveBeenCalled();
+
+      await fireEvent.click(screen.getByRole('button', { name: /^Borrar Pide confirmación/ }));
+      await fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Borrar descartados' })).getByRole('button', {
+          name: 'Borrar',
+        }),
+      );
+
+      await waitFor(() => expect(remove).toHaveBeenCalledOnce());
+      await waitFor(() => expect(screen.queryByText(/de la versión anterior/)).toBeNull());
+      expect(await service.discardedCount()).toBe(0);
+    });
+
+    it('should keep them and say why when the delete fails', async () => {
+      const { service } = await renderApp('#/ajustes', { discarded: OLD });
+      service.deleteDiscarded = () => Promise.reject(new Error('no'));
+
+      await fireEvent.click(
+        await screen.findByRole('button', { name: /^Borrar Pide confirmación/ }),
+      );
+      await fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Borrar descartados' })).getByRole('button', {
+          name: 'Borrar',
+        }),
+      );
+
+      expect(
+        await screen.findByText('No se han podido borrar. Comprueba la conexión.'),
+      ).toBeTruthy();
+      expect(await service.discardedCount()).toBe(2);
+    });
+  });
+
   it('should sign out to the sign-in screen with the email filled in', async () => {
     const { app } = await renderApp('#/ajustes');
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SavedCard } from '@stash/ui';
   import { useApp } from '../../lib/app.svelte';
-  import { SOURCE_LABELS, openOriginal, timeAgo } from '../../lib/format';
+  import { SOURCE_LABELS, openOriginal, timeAgo, withoutTitle } from '../../lib/format';
   import type { Item } from '../../lib/service';
 
   interface Props {
@@ -20,7 +20,7 @@
   {highlight}
   kind={item.status === 'unreadable' ? 'link' : item.type}
   title={item.title}
-  description={item.description || undefined}
+  description={withoutTitle(item.description, item) || undefined}
   source={item.origin
     ? `${SOURCE_LABELS[item.source]}, ${item.origin}`
     : SOURCE_LABELS[item.source]}

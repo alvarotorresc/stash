@@ -75,7 +75,6 @@ const set = {
   // Account and utility icons the current screens still use.
   image: [rect(4, 5, 16, 14), circle(15, 9.5, 1.5), path('M4 16l5-5 4 4 3-3 4 4')],
   label: [path('M3 5h11l7 7-7 7H3z')],
-  sell: [path('M4 4h8l8 8-8 8-8-8z'), circle(8.5, 8.5, 1.3)],
   lock: [rect(5, 11, 14, 9), path('M8 11V8a4 4 0 0 1 8 0v3')],
   logout: [path('M10 4H4v16h6M14 8l4 4-4 4M18 12H9')],
   schedule: [circle(12, 12, 9), path('M12 7v5l3.5 2')],
@@ -83,7 +82,6 @@ const set = {
   visibility_off: [...visibility, path('M4 4l16 16')],
   download: [path('M12 4v11M7 11l5 5 5-5M5 20h14')],
   content_copy: [rect(8, 8, 12, 12), path('M16 8V4H4v12h4')],
-  comments_disabled: [path('M4 5h16v11H9.5L4 20z'), path('M4 4l16 16')],
 } satisfies Record<string, Shape[]>;
 
 /*
@@ -96,10 +94,8 @@ const aliases = {
   delete: set.trash,
   edit: set.pencil,
   keyboard_arrow_down: set.chevron_down,
-  keyboard_arrow_up: set.up,
   link_off: set.unlink,
   open_in_new: set.external,
-  drag_indicator: set.drag,
   settings: set.sliders,
 } satisfies Record<string, Shape[]>;
 

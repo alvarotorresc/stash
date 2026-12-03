@@ -42,6 +42,8 @@ export interface MockOptions {
   now?: () => number;
   /** Connection, by default the browser's. */
   online?: boolean;
+  /** Items discarded in the previous version, by default a couple of examples. */
+  discarded?: { url: string; title: string; source: Source; tags: string[] }[];
 }
 
 interface Account {
@@ -94,6 +96,20 @@ export function createMockService(options: MockOptions = {}): StashService {
   let remembered: string | null = session?.email ?? null;
   let online = options.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine);
   let nextId = 1;
+  let discarded = options.discarded ?? [
+    {
+      url: 'https://www.example.com/viejo-1',
+      title: 'Un guardado antiguo',
+      source: 'web',
+      tags: [],
+    },
+    {
+      url: 'https://www.example.com/viejo-2',
+      title: 'Otro guardado antiguo',
+      source: 'web',
+      tags: ['cocina'],
+    },
+  ];
   /** The title the page gave, to go back to when a custom one is cleared. */
   const extractedTitles = new Map<string, string>();
 
@@ -452,6 +468,26 @@ export function createMockService(options: MockOptions = {}): StashService {
       await wait();
       const data = { items, categories, exportedAt: new Date(now()).toISOString() };
       return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    },
+
+    async discardedCount() {
+      await wait();
+      return discarded.length;
+    },
+
+    async exportDiscarded() {
+      await wait();
+      const data = { exportedAt: new Date(now()).toISOString(), discarded };
+      return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    },
+
+    async deleteDiscarded() {
+      await wait();
+      requireConnection();
+      const count = discarded.length;
+      discarded = [];
+      notify();
+      return count;
     },
 
     isOnline: () => online,

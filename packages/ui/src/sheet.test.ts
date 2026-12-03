@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BottomSheet, InlineNotice, SaveSheet } from './index';
+import { BottomSheet, InlineNotice } from './index';
 import { text } from './test-utils';
 
 beforeEach(() => {
@@ -87,6 +88,61 @@ describe('BottomSheet', () => {
     dialog.dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  describe('focus loop', () => {
+    function withControls() {
+      const children = createRawSnippet(() => ({
+        render: () => '<div><button id="one">Uno</button><button id="two">Dos</button></div>',
+      }));
+      render(BottomSheet, { open: true, onclose: vi.fn(), label: 'Guardado', children });
+      const dialog = screen.getByRole('dialog');
+      const one = dialog.querySelector('#one') as HTMLElement;
+      const two = dialog.querySelector('#two') as HTMLElement;
+      const press = (shiftKey: boolean) => {
+        const event = new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        });
+        dialog.dispatchEvent(event);
+        return event;
+      };
+      return { dialog, one, two, press };
+    }
+
+    it('should go from the last control to the first with Tab', () => {
+      const { one, two, press } = withControls();
+      two.focus();
+
+      expect(press(false).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(one);
+    });
+
+    it('should go from the first control to the last with Shift+Tab', () => {
+      const { one, two, press } = withControls();
+      one.focus();
+
+      expect(press(true).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(two);
+    });
+
+    it('should go from the sheet itself to the last control with Shift+Tab', () => {
+      const { dialog, two, press } = withControls();
+      dialog.focus();
+
+      press(true);
+
+      expect(document.activeElement).toBe(two);
+    });
+
+    it('should leave Tab alone in the middle of the controls', () => {
+      const { one, press } = withControls();
+      one.focus();
+
+      expect(press(false).defaultPrevented).toBe(false);
+    });
   });
 
   it('should ignore other keys', async () => {
@@ -182,116 +238,6 @@ describe('BottomSheet drag', () => {
     handle.dispatchEvent(pointer('pointermove', 400, 10));
 
     expect(sheet.style.transform).toBe('');
-  });
-});
-
-describe('SaveSheet', () => {
-  const base = {
-    open: true,
-    title: 'Crema de calabaza asada',
-    ondone: () => {},
-    onclose: () => {},
-  };
-
-  it('should confirm the save and offer to classify', async () => {
-    const ondone = vi.fn();
-    const onstar = vi.fn();
-    render(SaveSheet, {
-      ...base,
-      variant: 'saved',
-      ondone,
-      onstar,
-      categories: [{ id: 'c1', name: 'Recetas' }],
-      category: 'c1',
-    });
-
-    expect(screen.getByRole('dialog', { name: 'Guardado: Crema de calabaza asada' })).toBeTruthy();
-    expect(screen.getByText('Ya está en Stash. Si quieres, clasifícalo ahora.')).toBeTruthy();
-    expect(screen.getByText('Si cierras sin tocar nada, se queda sin categoría.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Importante' }).getAttribute('aria-pressed')).toBe(
-      'false',
-    );
-    expect(screen.getByRole('button', { name: 'Recetas' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(screen.queryByRole('combobox', { name: 'Etiquetas' })).toBeNull();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Importante' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
-
-    expect(onstar).toHaveBeenCalledWith(true);
-    expect(ondone).toHaveBeenCalledOnce();
-  });
-
-  it('should keep Tab inside the sheet', async () => {
-    render(SaveSheet, { ...base, variant: 'saved' });
-    const buttons = screen.getAllByRole('button').filter((b) => b.tabIndex !== -1);
-    const first = buttons[0]!;
-    const last = screen.getByRole('button', { name: 'Listo' });
-    const dialog = screen.getByRole('dialog');
-
-    last.focus();
-    await fireEvent.keyDown(dialog, { key: 'Tab' });
-    expect(document.activeElement).toBe(first);
-
-    await fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(last);
-
-    await fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(last);
-  });
-
-  it('should only acknowledge when offline', async () => {
-    const ondone = vi.fn();
-    render(SaveSheet, { ...base, title: 'reddit.com/r/Madrid', variant: 'queued', ondone });
-
-    expect(screen.getByRole('dialog', { name: 'En cola: reddit.com/r/Madrid' })).toBeTruthy();
-    expect(screen.getByText('Sin conexión')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Importante' })).toBeNull();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Vale' }));
-    expect(ondone).toHaveBeenCalledOnce();
-  });
-
-  it('should say the link was already saved and offer to open or classify it', async () => {
-    const onopen = vi.fn();
-    const ondone = vi.fn();
-    render(SaveSheet, { ...base, variant: 'saved', duplicate: true, onopen, ondone });
-
-    expect(
-      screen.getByRole('dialog', { name: 'Ya estaba guardado: Crema de calabaza asada' }),
-    ).toBeTruthy();
-    expect(screen.getByText('Lo guardaste antes. Puedes abrirlo o clasificarlo.')).toBeTruthy();
-    expect(screen.queryByText(/Si cierras sin tocar nada/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Importante' })).toBeTruthy();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
-
-    expect(onopen).toHaveBeenCalledOnce();
-    expect(ondone).toHaveBeenCalledOnce();
-  });
-
-  it('should say the link was already waiting offline', () => {
-    render(SaveSheet, { ...base, variant: 'queued', duplicate: true });
-
-    expect(
-      screen.getByRole('dialog', { name: 'Ya estaba en cola: Crema de calabaza asada' }),
-    ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Abrir' })).toBeNull();
-  });
-
-  it('should classify an existing item without the save confirmation', () => {
-    render(SaveSheet, { ...base, variant: 'classify', starred: true });
-
-    expect(
-      screen.getByRole('dialog', { name: 'Clasificar: Crema de calabaza asada' }),
-    ).toBeTruthy();
-    expect(screen.queryByText('Guardado')).toBeNull();
-    expect(screen.queryByText(/Si cierras sin tocar nada/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Importante' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
   });
 });
 

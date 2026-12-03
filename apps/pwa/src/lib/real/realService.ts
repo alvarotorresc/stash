@@ -97,6 +97,16 @@ export function createRealService(stash: Stash): StashService {
     }
   }
 
+  /** Items discarded in an earlier version: what the export keeps of them. */
+  const discardedRows = () =>
+    sync.listDiscarded().map((view) => ({
+      url: view.url,
+      title: view.title,
+      source: view.source,
+      tags: view.tagNames,
+      savedAt: new Date(view.savedAt).toISOString(),
+    }));
+
   /** The decrypted copy is ready once the cache is open; a failure shows as a load error. */
   const ready = () => stash.start();
 
@@ -256,15 +266,25 @@ export function createRealService(stash: Stash): StashService {
         })),
         categories: sync.listCategories().map((entry) => entry.name),
         // Discarded in an earlier version and not deleted yet: still the user's until confirmed.
-        discarded: sync.listDiscarded().map((view) => ({
-          url: view.url,
-          title: view.title,
-          source: view.source,
-          tags: view.tagNames,
-          savedAt: new Date(view.savedAt).toISOString(),
-        })),
+        discarded: discardedRows(),
       };
       return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    },
+
+    async discardedCount() {
+      await ready();
+      return sync.listDiscarded().length;
+    },
+
+    async exportDiscarded() {
+      await ready();
+      const data = { exportedAt: new Date().toISOString(), discarded: discardedRows() };
+      return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    },
+
+    async deleteDiscarded() {
+      await ready();
+      return change(() => sync.deleteDiscarded());
     },
 
     isOnline: () => stash.isOnline(),

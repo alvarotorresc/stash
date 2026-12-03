@@ -2,7 +2,7 @@
   import { cubicOut } from 'svelte/easing';
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { Button, DURATION, Dialog, Icon, IconButton, InlineNotice, SubpageBar } from '@stash/ui';
+  import { Button, DURATION, Dialog, Icon, IconButton, SubpageBar } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
   import { savedCount } from '../lib/format';
   import type { Category } from '../lib/service';
@@ -140,12 +140,6 @@
 
 <SubpageBar title="Gestionar categorías" onback={() => app.router.back({ name: 'categories' })} />
 <main class="content">
-  {#if !online}
-    <InlineNotice icon="cloud_off" title="Sin conexión">
-      Puedes ver tus categorías. Para crear o cambiar algo hace falta red.
-    </InlineNotice>
-  {/if}
-
   {#if tree.length === 0}
     <CategoriesEmpty
       title="Todavía no hay categorías"
