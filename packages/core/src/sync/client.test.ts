@@ -133,43 +133,61 @@ describe('createSyncClient', () => {
       });
     });
 
-    it('should save without classifying: pending, no category, no priority', async () => {
+    it('should save without classifying: unread, in the inbox, not starred', async () => {
       const { client } = await setUp();
 
       const saved = await client.saveLink({ url: 'https://x.com/ada/status/1' });
 
       expect({
-        status: saved.status,
+        read: saved.read,
+        starred: saved.starred,
         category: saved.category,
-        priority: saved.priority,
         source: saved.source,
+        type: saved.type,
+        note: saved.note,
         title: saved.title,
       }).toEqual({
-        status: 'pending',
+        read: false,
+        starred: false,
         category: null,
-        priority: null,
         source: 'x',
+        type: 'post',
+        note: '',
         title: 'https://x.com/ada/status/1',
       });
     });
 
-    it('should create new tags and reuse existing ones ignoring case', async () => {
-      const { client, server } = await setUp();
-      await client.saveLink({ url: URL_A, tags: ['Recetas', 'cena'] });
+    it('should keep the title and the star given when saving', async () => {
+      const { client } = await setUp();
 
-      await client.saveLink({ url: 'https://example.com/2', tags: ['recetas  ', 'Nueva'] });
-
-      expect({
-        tags: client.listTags().map(({ name, count }) => ({ name, count })),
-        tagRows: [...server.rows().values()].filter(({ kind }) => kind === 'tag').length,
-      }).toEqual({
-        tags: [
-          { name: 'Recetas', count: 2 },
-          { name: 'cena', count: 1 },
-          { name: 'Nueva', count: 1 },
-        ],
-        tagRows: 3,
+      const saved = await client.saveLink({
+        url: URL_A,
+        preview,
+        title: '  Mi   título ',
+        starred: true,
       });
+
+      expect({ title: saved.title, custom: saved.customTitle, starred: saved.starred }).toEqual({
+        title: 'Mi título',
+        custom: 'Mi título',
+        starred: true,
+      });
+    });
+
+    it('should work out the type of each kind of link', async () => {
+      const { client } = await setUp();
+      const urls = [
+        'https://www.instagram.com/reel/Cabc/',
+        'https://www.instagram.com/p/Cabc/',
+        'https://www.tiktok.com/@ana/video/7',
+        'https://youtu.be/abc',
+        'https://reddit.com/r/spain/comments/1',
+        URL_A,
+      ];
+      const types: string[] = [];
+      for (const url of urls) types.push((await client.saveLink({ url })).type);
+
+      expect(types).toEqual(['reel', 'post', 'video', 'video', 'post', 'article']);
     });
 
     it('should reject a link that is not http(s)', async () => {
@@ -281,17 +299,17 @@ describe('createSyncClient', () => {
       });
     });
 
-    it.each(['read', 'discarded'] as const)('should count a %s item as saved', async (status) => {
+    it('should count a read item as saved', async () => {
       const { client } = await setUp();
       const first = await client.saveLink({ url: URL_A });
-      await client.setStatus(first.id, status);
+      await client.setRead(first.id, true);
 
       const again = await client.saveLink({ url: URL_A });
 
-      expect({ id: again.id, alreadySaved: again.alreadySaved, status: again.status }).toEqual({
+      expect({ id: again.id, alreadySaved: again.alreadySaved, read: again.read }).toEqual({
         id: first.id,
         alreadySaved: true,
-        status,
+        read: true,
       });
     });
 
@@ -328,7 +346,7 @@ describe('createSyncClient', () => {
     it('should upload the queue once when the connection is back, even if sync runs twice', async () => {
       const { client, server, network } = await setUp();
       network.online = false;
-      const saved = await client.saveLink({ url: URL_A, tags: ['offline'] });
+      const saved = await client.saveLink({ url: URL_A, title: 'offline' });
       network.online = true;
 
       const [first, second] = await Promise.all([client.sync(), client.sync()]);
@@ -343,9 +361,9 @@ describe('createSyncClient', () => {
         queued: client.getItem(saved.id)?.queued,
         pending: client.pendingUploads(),
       }).toEqual({
-        pushes: [['create:tag', 'create:item']],
-        rows: 2,
-        uploaded: [2, 2, 0],
+        pushes: [['create:item']],
+        rows: 1,
+        uploaded: [1, 1, 0],
         queued: false,
         pending: 0,
       });
@@ -430,14 +448,16 @@ describe('createSyncClient', () => {
       network.online = false;
 
       expect({
-        classify: await codeOf(client.classify(saved.id, { priority: 'high' })),
-        status: await codeOf(client.setStatus(saved.id, 'read')),
+        classify: await codeOf(client.classify(saved.id, { starred: true })),
+        read: await codeOf(client.setRead(saved.id, true)),
+        edit: await codeOf(client.editItem(saved.id, { note: 'x' })),
         remove: await codeOf(client.deleteItem(saved.id)),
         rename: await codeOf(client.renameCategory(category.id, 'Otra')),
         create: await codeOf(client.createCategory('Nueva')),
       }).toEqual({
         classify: 'OFFLINE',
-        status: 'OFFLINE',
+        read: 'OFFLINE',
+        edit: 'OFFLINE',
         remove: 'OFFLINE',
         rename: 'OFFLINE',
         create: 'OFFLINE',
@@ -448,35 +468,87 @@ describe('createSyncClient', () => {
   describe('changes', () => {
     it('should classify an item', async () => {
       const { client } = await setUp();
-      const saved = await client.saveLink({ url: URL_A, tags: ['a'] });
+      const saved = await client.saveLink({ url: URL_A });
       const category = await client.createCategory('Cocina');
 
-      await client.classify(saved.id, {
-        categoryId: category.id,
-        priority: 'high',
-        tags: ['b', 'B'],
-      });
+      await client.classify(saved.id, { categoryId: category.id, starred: true });
       const item = client.getItem(saved.id);
 
-      expect({
-        category: item?.category?.name,
-        priority: item?.priority,
-        tags: item?.tags.map(({ name }) => name),
-      }).toEqual({ category: 'Cocina', priority: 'high', tags: ['b'] });
+      expect({ category: item?.category?.name, starred: item?.starred }).toEqual({
+        category: 'Cocina',
+        starred: true,
+      });
     });
 
-    it('should mark read and undo back to pending', async () => {
+    it('should put an item back in the inbox with a null category', async () => {
+      const { client } = await setUp();
+      const category = await client.createCategory('Cocina');
+      const saved = await client.saveLink({ url: URL_A, categoryId: category.id });
+
+      await client.classify(saved.id, { categoryId: null });
+
+      expect(client.getItem(saved.id)?.category).toBeNull();
+    });
+
+    it('should mark read with the date, and undo back to unread', async () => {
       const { client } = await setUp();
       const saved = await client.saveLink({ url: URL_A });
 
-      const undo = await client.setStatus(saved.id, 'read');
-      const marked = client.getItem(saved.id)?.status;
+      const undo = await client.setRead(saved.id, true);
+      const marked = client.getItem(saved.id);
       await undo();
+      const after = client.getItem(saved.id);
 
-      expect({ marked, after: client.getItem(saved.id)?.status }).toEqual({
-        marked: 'read',
-        after: 'pending',
-      });
+      expect({
+        marked: [marked?.read, typeof marked?.readAt],
+        after: [after?.read, after?.readAt],
+      }).toEqual({ marked: [true, 'number'], after: [false, null] });
+    });
+
+    it('should edit the title and the note, and go back to the page title when it is cleared', async () => {
+      const { client } = await setUp();
+      const saved = await client.saveLink({ url: URL_A, preview });
+
+      await client.editItem(saved.id, { title: 'Mía', note: 'Con\r\nmás sal' });
+      const edited = client.getItem(saved.id);
+      await client.editItem(saved.id, { title: '   ' });
+      const cleared = client.getItem(saved.id);
+
+      expect({
+        edited: [edited?.title, edited?.note],
+        cleared: [cleared?.title, cleared?.note],
+      }).toEqual({ edited: ['Mía', 'Con\nmás sal'], cleared: [TITLE_A, 'Con\nmás sal'] });
+    });
+
+    it('should not overwrite an edited title when the link is read again', async () => {
+      const { client } = await setUp();
+      const saved = await client.saveLink({ url: URL_A });
+      await client.editItem(saved.id, { title: 'Mía' });
+
+      await client.setReadResult(saved.id, { preview, content: null });
+
+      expect({
+        title: client.getItem(saved.id)?.title,
+        preview: client.getItem(saved.id)?.preview?.title,
+      }).toEqual({ title: 'Mía', preview: TITLE_A });
+    });
+
+    it('should search the note', async () => {
+      const { client } = await setUp();
+      const saved = await client.saveLink({ url: URL_A });
+      await client.editItem(saved.id, { note: 'sin gluten' });
+
+      expect(client.search({ query: 'gluten' }).map(({ item }) => item.id)).toEqual([saved.id]);
+    });
+
+    it('should refuse a title or a note that is too long', async () => {
+      const { client } = await setUp();
+      const saved = await client.saveLink({ url: URL_A });
+
+      expect({
+        title: await codeOf(client.editItem(saved.id, { title: 'x'.repeat(301) })),
+        note: await codeOf(client.editItem(saved.id, { note: 'x'.repeat(5001) })),
+      }).toEqual({ title: 'INVALID_INPUT', note: 'INVALID_INPUT' });
     });
 
     it('should delete an item and bring it back with undo', async () => {
@@ -522,7 +594,10 @@ describe('createSyncClient', () => {
     it('should fail with NOT_FOUND for an unknown item', async () => {
       const { client } = await setUp();
 
-      expect(await codeOf(client.setStatus('missing', 'read'))).toBe('NOT_FOUND');
+      expect({
+        read: await codeOf(client.setRead('missing', true)),
+        edit: await codeOf(client.editItem('missing', { note: 'x' })),
+      }).toEqual({ read: 'NOT_FOUND', edit: 'NOT_FOUND' });
     });
   });
 
@@ -572,6 +647,157 @@ describe('createSyncClient', () => {
       expect(await codeOf(client.reorderCategories([a.id, a.id]))).toBe('INVALID_INPUT');
     });
 
+    it('should default a category to a top-level list', async () => {
+      const { client } = await setUp();
+
+      const category = await client.createCategory('Cocina');
+
+      expect({ parentId: category.parentId, view: category.view }).toEqual({
+        parentId: null,
+        view: 'list',
+      });
+    });
+
+    it('should create a subcategory under a top-level category', async () => {
+      const { client } = await setUp();
+      const parent = await client.createCategory('Recetas');
+
+      const child = await client.createCategory('Postres', { parentId: parent.id, view: 'photos' });
+
+      expect({
+        parentId: child.parentId,
+        view: child.view,
+        listed: client.listCategories().map(({ name, parentId }) => [name, parentId]),
+      }).toEqual({
+        parentId: parent.id,
+        view: 'photos',
+        listed: [
+          ['Recetas', null],
+          ['Postres', parent.id],
+        ],
+      });
+    });
+
+    it.each([
+      ['a subcategory as parent', 'sub'],
+      ['a parent that does not exist', 'missing'],
+    ])('should refuse a subcategory under %s', async (_name, which) => {
+      const { client } = await setUp();
+      const parent = await client.createCategory('Recetas');
+      const child = await client.createCategory('Postres', { parentId: parent.id });
+
+      const code = await codeOf(
+        client.createCategory('Tartas', { parentId: which === 'sub' ? child.id : 'missing' }),
+      );
+
+      expect({ code, categories: client.listCategories().length }).toEqual({
+        code: 'INVALID_INPUT',
+        categories: 2,
+      });
+    });
+
+    it('should move a category under another, and back to the top level', async () => {
+      const { client } = await setUp();
+      const parent = await client.createCategory('Recetas');
+      const other = await client.createCategory('Postres');
+
+      await client.moveCategory(other.id, parent.id);
+      const moved = client.listCategories().find(({ id }) => id === other.id)?.parentId;
+      await client.moveCategory(other.id, null);
+
+      expect({
+        moved,
+        back: client.listCategories().find(({ id }) => id === other.id)?.parentId,
+      }).toEqual({ moved: parent.id, back: null });
+    });
+
+    it('should refuse to move a category with subcategories under another, or under itself', async () => {
+      const { client } = await setUp();
+      const parent = await client.createCategory('Recetas');
+      await client.createCategory('Postres', { parentId: parent.id });
+      const other = await client.createCategory('Cena');
+
+      expect({
+        withChildren: await codeOf(client.moveCategory(parent.id, other.id)),
+        self: await codeOf(client.moveCategory(other.id, other.id)),
+      }).toEqual({ withChildren: 'INVALID_INPUT', self: 'INVALID_INPUT' });
+    });
+
+    it('should delete the subcategories with their parent and send every item to the inbox', async () => {
+      const { client, server } = await setUp();
+      const parent = await client.createCategory('Recetas');
+      const child = await client.createCategory('Postres', { parentId: parent.id });
+      const keep = await client.createCategory('Otra');
+      const inParent = await client.saveLink({ url: URL_A, categoryId: parent.id });
+      const inChild = await client.saveLink({ url: 'https://example.com/b', categoryId: child.id });
+      const elsewhere = await client.saveLink({
+        url: 'https://example.com/c',
+        categoryId: keep.id,
+      });
+
+      await client.deleteCategory(parent.id);
+
+      expect({
+        categories: client.listCategories().map(({ name }) => name),
+        inbox: [inParent, inChild].map(({ id }) => client.getItem(id)?.category),
+        elsewhere: client.getItem(elsewhere.id)?.category?.name,
+        serverItems: [inParent, inChild].every(({ id }) => server.rows().get(id)?.blob !== null),
+      }).toEqual({
+        categories: ['Otra'],
+        inbox: [null, null],
+        elsewhere: 'Otra',
+        serverItems: true,
+      });
+    });
+
+    it('should delete only a subcategory when it is the one deleted', async () => {
+      const { client } = await setUp();
+      const parent = await client.createCategory('Recetas');
+      const child = await client.createCategory('Postres', { parentId: parent.id });
+
+      await client.deleteCategory(child.id);
+
+      expect(client.listCategories().map(({ name }) => name)).toEqual(['Recetas']);
+    });
+
+    it('should order siblings apart from each other', async () => {
+      const { client } = await setUp();
+      const top = await client.createCategory('Recetas');
+      const other = await client.createCategory('Cena');
+      const a = await client.createCategory('A', { parentId: top.id });
+      const b = await client.createCategory('B', { parentId: top.id });
+
+      await client.reorderCategories([b.id, a.id]);
+      await client.reorderCategories([other.id, top.id]);
+
+      expect({
+        subs: client
+          .listCategories()
+          .filter(({ parentId }) => parentId === top.id)
+          .map(({ name }) => name),
+        tops: client
+          .listCategories()
+          .filter(({ parentId }) => parentId === null)
+          .map(({ name }) => name),
+        mixed: await codeOf(client.reorderCategories([top.id, a.id])),
+        partial: await codeOf(client.reorderCategories([a.id])),
+      }).toEqual({
+        subs: ['B', 'A'],
+        tops: ['Cena', 'Recetas'],
+        mixed: 'INVALID_INPUT',
+        partial: 'INVALID_INPUT',
+      });
+    });
+
+    it('should set how a category is shown', async () => {
+      const { client } = await setUp();
+      const category = await client.createCategory('Fotos');
+
+      await client.setCategoryView(category.id, 'photos');
+
+      expect(client.listCategories()[0]?.view).toBe('photos');
+    });
+
     it('should refuse an empty or too long name', async () => {
       const { client } = await setUp();
 
@@ -579,46 +805,6 @@ describe('createSyncClient', () => {
         empty: await codeOf(client.createCategory('   ')),
         long: await codeOf(client.createCategory('x'.repeat(61))),
       }).toEqual({ empty: 'INVALID_INPUT', long: 'INVALID_INPUT' });
-    });
-  });
-
-  describe('tags', () => {
-    it('should rename a tag in one change', async () => {
-      const { client, server } = await setUp();
-      await client.saveLink({ url: URL_A, tags: ['viejo'] });
-      const before = server.pushes.length;
-      const id = client.listTags()[0]?.id as string;
-
-      await client.renameTag(id, 'nuevo');
-
-      expect({
-        tags: client.listItems()[0]?.tags.map(({ name }) => name),
-        pushedRecords: server.pushes.slice(before).flat().length,
-      }).toEqual({ tags: ['nuevo'], pushedRecords: 1 });
-    });
-
-    it('should merge a tag renamed to the name of another', async () => {
-      const { client } = await setUp();
-      await client.saveLink({ url: URL_A, tags: ['uno', 'dos'] });
-      await client.saveLink({ url: 'https://example.com/b', tags: ['uno'] });
-      const uno = client.listTags().find(({ name }) => name === 'uno')?.id as string;
-
-      await client.renameTag(uno, 'DOS');
-
-      expect({
-        tags: client.listTags().map(({ name, count }) => ({ name, count })),
-        perItem: client.listItems().map(({ tags }) => tags.map(({ name }) => name)),
-      }).toEqual({ tags: [{ name: 'dos', count: 2 }], perItem: [['dos'], ['dos']] });
-    });
-
-    it('should delete a tag and remove it from every item', async () => {
-      const { client } = await setUp();
-      await client.saveLink({ url: URL_A, tags: ['fuera', 'queda'] });
-      const id = client.listTags().find(({ name }) => name === 'fuera')?.id as string;
-
-      await client.deleteTag(id);
-
-      expect(client.listItems()[0]?.tags.map(({ name }) => name)).toEqual(['queda']);
     });
   });
 
@@ -663,14 +849,14 @@ describe('createSyncClient', () => {
       const saved = await phone.client.saveLink({ url: URL_A });
       await desktop.client.sync();
 
-      await phone.client.classify(saved.id, { priority: 'low' });
-      await desktop.client.classify(saved.id, { priority: 'high' });
+      await phone.client.classify(saved.id, { starred: false });
+      await desktop.client.classify(saved.id, { starred: true });
       await phone.client.sync();
 
       expect([
-        phone.client.getItem(saved.id)?.priority,
-        desktop.client.getItem(saved.id)?.priority,
-      ]).toEqual(['high', 'high']);
+        phone.client.getItem(saved.id)?.starred,
+        desktop.client.getItem(saved.id)?.starred,
+      ]).toEqual([true, true]);
     });
 
     it('should skip a record it cannot decrypt', async () => {
@@ -695,11 +881,10 @@ describe('createSyncClient', () => {
 
       const summary = await desktop.client.sync();
 
-      expect({
-        summary,
-        items: desktop.client.listItems(),
-        tags: desktop.client.listTags(),
-      }).toEqual({ summary: { uploaded: 0, received: 1, skipped: 1 }, items: [], tags: [] });
+      expect({ summary, items: desktop.client.listItems() }).toEqual({
+        summary: { uploaded: 0, received: 1, skipped: 1 },
+        items: [],
+      });
     });
 
     it('should start over when the server is behind its cursor', async () => {
@@ -728,16 +913,16 @@ describe('createSyncClient', () => {
   });
 
   describe('cache at rest', () => {
-    it('should keep no title, URL, tag or category name in IndexedDB', async () => {
+    it('should keep no title, URL, note or category name in IndexedDB', async () => {
       const { client, factory, network } = await setUp();
       const category = await client.createCategory('Categoria secreta');
       await client.saveLink({
         url: URL_A,
         preview,
         content: { kind: 'article', text: 'cuerpo confidencial' },
-        tags: ['etiqueta-secreta'],
         categoryId: category.id,
       });
+      await client.editItem(client.listItems()[0]?.id as string, { note: 'etiqueta-secreta' });
       network.online = false;
       await client.saveLink({ url: 'https://example.com/queued-offline-link' });
 
@@ -857,12 +1042,12 @@ describe('createSyncClient', () => {
       }).toEqual({ code: 'QUOTA_EXCEEDED', pending: 0, items: [] });
     });
 
-    it('should refuse an unknown priority', async () => {
+    it('should refuse an unknown category view', async () => {
       const { client } = await setUp();
 
-      expect(
-        await codeOf(client.saveLink({ url: URL_A, priority: 'urgent' as unknown as 'high' })),
-      ).toBe('INVALID_INPUT');
+      expect(await codeOf(client.createCategory('A', { view: 'grid' as unknown as 'list' }))).toBe(
+        'INVALID_INPUT',
+      );
     });
   });
 

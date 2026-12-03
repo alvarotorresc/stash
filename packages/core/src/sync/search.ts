@@ -2,33 +2,28 @@
  * Filters and search over the decrypted items, on the device: the server cannot read anything,
  * so this is the only place search can happen.
  */
-import type { Priority } from '../priority';
-import type { Category, Item, ItemStatus, Source, Tag } from './model';
+import type { Category, Item, ItemType, Source } from './model';
 
-/** An item ready to show: its category and tags resolved, and whether it waits to upload. */
+/** An item ready to show: its category resolved, and whether it waits to upload. */
 export interface ItemView extends Item {
-  /** Title to show: the preview's, or the URL until the link has been read. */
+  /** Title to show: the user's, the preview's, or the URL until the link has been read. */
   readonly title: string;
-  /** The category, or null when unclassified (also when its category was deleted). */
+  /** The category or subcategory, or null in the inbox (also when its category was deleted). */
   readonly category: Category | null;
-  /** Tags that still exist, in the item's order. */
-  readonly tags: readonly Tag[];
   /** Saved without connection, waiting to upload. */
   readonly queued: boolean;
 }
 
 export interface ItemFilters {
-  /** Words to find in the title, URL, description, author or content. */
+  /** Words to find in the title, note, URL, description, author or content. */
   readonly query?: string;
-  readonly status?: ItemStatus | 'all';
+  readonly read?: boolean | 'all';
+  readonly starred?: boolean | 'all';
+  readonly type?: ItemType | 'all';
   readonly source?: Source | 'all';
-  /** A category id, null for unclassified items, or 'all'. */
+  /** A category id, null for items in the inbox, or 'all'. */
   readonly categoryId?: string | null | 'all';
-  /** A priority, null for items without one, or 'all'. */
-  readonly priority?: Priority | null | 'all';
-  /** A tag id, or 'all'. */
-  readonly tagId?: string;
-  /** Only items still to classify (see `isUnclassified`). */
+  /** Only the inbox (see `isUnclassified`). */
   readonly unclassified?: boolean;
 }
 
@@ -38,17 +33,14 @@ export interface SearchResult {
   readonly snippet?: string;
 }
 
-/** An item is still to classify while it lacks a priority or a category. */
+/** The inbox is whatever has no category. */
 export function isUnclassified(item: ItemView): boolean {
-  return item.priority === null || item.category === null;
+  return item.category === null;
 }
 
-const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
-
-/** Review order: high, medium, low, then no priority; newest first within each. */
-export function byPriority(a: Item, b: Item): number {
-  const rank = (item: Item) => (item.priority === null ? 3 : PRIORITY_RANK[item.priority]);
-  return rank(a) - rank(b) || b.savedAt - a.savedAt;
+/** Starred first, then newest first. */
+export function byStarred(a: Item, b: Item): number {
+  return Number(b.starred) - Number(a.starred) || b.savedAt - a.savedAt;
 }
 
 /** Lowercase, without accents, so "canción" matches "cancion". */
@@ -68,20 +60,26 @@ function snippetOf(text: string, folded: string, term: string): string | undefin
 }
 
 function matchesFilters(item: ItemView, filters: ItemFilters): boolean {
-  const { status = 'all', source = 'all', categoryId = 'all', priority = 'all' } = filters;
-  const tagId = filters.tagId ?? 'all';
+  const {
+    read = 'all',
+    starred = 'all',
+    type = 'all',
+    source = 'all',
+    categoryId = 'all',
+  } = filters;
   return (
-    (status === 'all' || item.status === status) &&
+    (read === 'all' || item.read === read) &&
+    (starred === 'all' || item.starred === starred) &&
+    (type === 'all' || item.type === type) &&
     (source === 'all' || item.source === source) &&
     (categoryId === 'all' || (item.category?.id ?? null) === categoryId) &&
-    (priority === 'all' || item.priority === priority) &&
-    (tagId === 'all' || item.tags.some((tag) => tag.id === tagId)) &&
     (filters.unclassified !== true || isUnclassified(item))
   );
 }
 
 /**
- * Items that pass every filter and contain every word of the query, newest first. A match in
+ * Items that pass every filter and contain every word of the query, starred first and newest
+ * first within each group. A match in
  * the content but not in the title comes with a snippet.
  */
 export function searchItems(items: readonly ItemView[], filters: ItemFilters = {}): SearchResult[] {
@@ -102,7 +100,7 @@ export function searchItems(items: readonly ItemView[], filters: ItemFilters = {
         item.preview?.description,
         item.preview?.author,
         item.preview?.siteName,
-        ...item.tags.map((tag) => tag.name),
+        item.note,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -116,5 +114,5 @@ export function searchItems(items: readonly ItemView[], filters: ItemFilters = {
       inTitle || bodyTerm === undefined ? undefined : snippetOf(body, foldedBody, bodyTerm);
     results.push(snippet === undefined ? { item } : { item, snippet });
   }
-  return results.sort((a, b) => b.item.savedAt - a.item.savedAt);
+  return results.sort((a, b) => byStarred(a.item, b.item));
 }

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Priority } from '../priority';
-import { detectSource, httpUrl, itemTitle, tagKey, tagName } from './model';
-import { byPriority, foldText, isUnclassified, searchItems, type ItemView } from './search';
+import {
+  customTitle,
+  detectItemType,
+  detectSource,
+  httpUrl,
+  itemTitle,
+  noteText,
+  type Category,
+} from './model';
+import { byStarred, foldText, isUnclassified, searchItems, type ItemView } from './search';
 
 let counter = 0;
 
@@ -11,74 +18,83 @@ function view(overrides: Partial<ItemView> = {}): ItemView {
     id: `item-${counter}`,
     url: `https://example.com/${counter}`,
     source: 'web',
+    type: 'article',
     preview: null,
     content: null,
     thumbnail: null,
     categoryId: null,
-    tagIds: [],
-    priority: null,
-    status: 'pending',
+    customTitle: null,
+    note: '',
+    starred: false,
+    read: false,
+    readAt: null,
     savedAt: counter,
     updatedAt: counter,
-    statusChangedAt: null,
     title: `https://example.com/${counter}`,
     category: null,
-    tags: [],
     queued: false,
     ...overrides,
   };
 }
 
-describe('isUnclassified', () => {
-  const category = { id: 'c1', name: 'Cocina', order: 0, createdAt: 0, updatedAt: 0 };
+const category: Category = {
+  id: 'c1',
+  name: 'Cocina',
+  parentId: null,
+  view: 'list',
+  order: 0,
+  createdAt: 0,
+  updatedAt: 0,
+};
 
+describe('isUnclassified', () => {
   it.each<[string, Partial<ItemView>, boolean]>([
-    ['neither', {}, true],
-    ['only a priority', { priority: 'high' }, true],
-    ['only a category', { category, categoryId: 'c1' }, true],
-    ['both', { priority: 'low', category, categoryId: 'c1' }, false],
-  ])('should tell whether an item with %s is still to classify', (_name, overrides, expected) => {
+    ['no category', {}, true],
+    ['a category', { category, categoryId: 'c1' }, false],
+    ['a star and no category', { starred: true }, true],
+    ['a star and a category', { starred: true, category, categoryId: 'c1' }, false],
+  ])('should tell whether an item with %s is in the inbox', (_name, overrides, expected) => {
     expect(isUnclassified(view(overrides))).toBe(expected);
   });
 });
 
 describe('searchItems', () => {
-  const category = { id: 'c1', name: 'Cocina', order: 0, createdAt: 0, updatedAt: 0 };
-  const tag = { id: 't1', name: 'cena', createdAt: 0 };
   const soup = view({
     title: 'Sopa de miso',
     category,
     categoryId: 'c1',
-    tags: [tag],
-    tagIds: ['t1'],
-    priority: 'high',
+    note: 'Etiquetas: cena, rápido',
+    starred: true,
+    type: 'post',
     source: 'reddit',
     content: {
       kind: 'post',
       text: 'Una receta larga. '.repeat(10) + 'Lleva una canción de fondo y mucho jengibre fresco.',
     },
   });
-  const read = view({ title: 'Artículo leído', status: 'read', source: 'x' });
+  const read = view({ title: 'Artículo leído', read: true, readAt: 5, source: 'x', type: 'post' });
   const plain = view({ title: 'Otra cosa' });
   const items = [soup, read, plain];
 
-  it('should return everything, newest first, without filters', () => {
-    expect(searchItems(items).map(({ item }) => item.id)).toEqual([plain.id, read.id, soup.id]);
+  it('should return everything, starred first and then newest first, without filters', () => {
+    expect(searchItems(items).map(({ item }) => item.id)).toEqual([soup.id, plain.id, read.id]);
   });
 
   it.each<[string, Parameters<typeof searchItems>[1], string[]]>([
-    ['status', { status: 'read' }, [read.id]],
+    ['read', { read: true }, [read.id]],
+    ['unread', { read: false }, [soup.id, plain.id]],
+    ['starred', { starred: true }, [soup.id]],
+    ['not starred', { starred: false }, [plain.id, read.id]],
+    ['type', { type: 'post' }, [soup.id, read.id]],
     ['source', { source: 'reddit' }, [soup.id]],
     ['category', { categoryId: 'c1' }, [soup.id]],
-    ['unclassified', { categoryId: null }, [plain.id, read.id]],
-    ['priority', { priority: 'high' }, [soup.id]],
-    ['no priority', { priority: null }, [plain.id, read.id]],
-    ['tag', { tagId: 't1' }, [soup.id]],
-    ['still to classify', { unclassified: true }, [plain.id, read.id]],
+    ['the inbox as a null category', { categoryId: null }, [plain.id, read.id]],
+    ['the inbox', { unclassified: true }, [plain.id, read.id]],
+    ['read and starred together', { read: true, starred: true }, []],
     [
       'all',
-      { status: 'all', source: 'all', categoryId: 'all', priority: 'all', tagId: 'all' },
-      [plain.id, read.id, soup.id],
+      { read: 'all', starred: 'all', type: 'all', source: 'all', categoryId: 'all' },
+      [soup.id, plain.id, read.id],
     ],
   ])('should filter by %s', (_name, filters, expected) => {
     expect(searchItems(items, filters).map(({ item }) => item.id)).toEqual(expected);
@@ -109,28 +125,21 @@ describe('searchItems', () => {
     expect(searchItems(items, { query: 'sopa pizza' }).length).toBe(0);
   });
 
-  it('should find tag names', () => {
-    expect(searchItems(items, { query: 'cena' }).map(({ item }) => item.id)).toEqual([soup.id]);
+  it('should find words in the note', () => {
+    expect(searchItems(items, { query: 'rapido' }).map(({ item }) => item.id)).toEqual([soup.id]);
   });
 });
 
-describe('byPriority', () => {
-  it('should order high, medium, low, none, and newest first within each', () => {
-    const make = (priority: Priority | null, savedAt: number) => view({ priority, savedAt });
-    const list = [
-      make(null, 9),
-      make('low', 1),
-      make('high', 1),
-      make('high', 5),
-      make('medium', 2),
-    ];
+describe('byStarred', () => {
+  it('should put starred first and newest first within each group', () => {
+    const make = (starred: boolean, savedAt: number) => view({ starred, savedAt });
+    const list = [make(false, 9), make(true, 1), make(false, 3), make(true, 5)];
 
-    expect(list.sort(byPriority).map(({ priority, savedAt }) => `${priority}:${savedAt}`)).toEqual([
-      'high:5',
-      'high:1',
-      'medium:2',
-      'low:1',
-      'null:9',
+    expect(list.sort(byStarred).map(({ starred, savedAt }) => `${starred}:${savedAt}`)).toEqual([
+      'true:5',
+      'true:1',
+      'false:9',
+      'false:3',
     ]);
   });
 });
@@ -161,27 +170,54 @@ describe('model helpers', () => {
     expect(() => httpUrl(`https://example.com/${'a'.repeat(2100)}`)).toThrow();
   });
 
-  it('should clean tag names and compare them ignoring case', () => {
-    expect([tagName('  Mi   etiqueta '), tagKey('MI Etiqueta')]).toEqual([
-      'Mi etiqueta',
-      'mi etiqueta',
+  it('should clean a custom title and treat an empty one as none', () => {
+    expect([customTitle('  Mi   título '), customTitle('   '), customTitle(null)]).toEqual([
+      'Mi título',
+      null,
+      null,
     ]);
   });
 
-  it('should fall back to the URL as title', () => {
+  it('should keep a note as written apart from line endings', () => {
+    expect(noteText('uno\r\ndos\r  tres ')).toBe('uno\ndos\n  tres ');
+  });
+
+  it('should show the custom title, then the preview title, then the URL', () => {
+    const blank = {
+      title: '  ',
+      description: null,
+      siteName: null,
+      author: null,
+      imageUrl: null,
+      publishedAt: null,
+    };
     expect([
-      itemTitle({ url: 'https://a.test', preview: null }),
+      itemTitle({ url: 'https://a.test', customTitle: null, preview: null }),
+      itemTitle({ url: 'https://a.test', customTitle: null, preview: blank }),
+      itemTitle({ url: 'https://a.test', customTitle: null, preview: { ...blank, title: 'Page' } }),
       itemTitle({
         url: 'https://a.test',
-        preview: {
-          title: '  ',
-          description: null,
-          siteName: null,
-          author: null,
-          imageUrl: null,
-          publishedAt: null,
-        },
+        customTitle: 'Mine',
+        preview: { ...blank, title: 'Page' },
       }),
-    ]).toEqual(['https://a.test', 'https://a.test']);
+    ]).toEqual(['https://a.test', 'https://a.test', 'Page', 'Mine']);
+  });
+
+  it.each([
+    ['instagram', 'https://www.instagram.com/reel/C1/', 'reel'],
+    ['instagram', 'https://www.instagram.com/reels/C1/', 'reel'],
+    ['instagram', 'https://www.instagram.com/p/C1/', 'post'],
+    ['instagram', 'https://www.instagram.com/ana/', 'post'],
+    ['instagram', 'https://www.instagram.com/tv/C1/', 'video'],
+    ['tiktok', 'https://vm.tiktok.com/ZM1/', 'video'],
+    ['x', 'https://x.com/a/status/1', 'post'],
+    ['reddit', 'https://www.reddit.com/r/a/comments/1', 'post'],
+    ['web', 'https://www.youtube.com/watch?v=1', 'video'],
+    ['web', 'https://m.youtube.com/watch?v=1', 'video'],
+    ['web', 'https://vimeo.com/1', 'video'],
+    ['web', 'https://notyoutube.com/a', 'article'],
+    ['web', 'https://blog.example.com/a', 'article'],
+  ] as const)('should work out that a %s link %s is a %s', (source, url, type) => {
+    expect(detectItemType(source, url)).toBe(type);
   });
 });
