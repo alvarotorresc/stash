@@ -92,7 +92,13 @@ describe('createRealService', () => {
       backend.accounts.failures.set('/api/auth/prelogin', { status: 429, code: 'RATE_LIMITED' });
       const limited = await failure(laptop.login(EMAIL, PASSWORD));
 
-      expect({ ...results, offline, limited }).toEqual({
+      backend.accounts.failures.set('/api/auth/register', {
+        status: 403,
+        code: 'REGISTRATION_CLOSED',
+      });
+      const closed = await failure(laptop.register('nuevo@ejemplo.com', PASSWORD));
+
+      expect({ ...results, offline, limited, closed }).toEqual({
         taken: 'AccountError:email-taken',
         wrongLogin: 'AccountError:invalid-credentials',
         badCode: 'AccountError:invalid-code',
@@ -102,6 +108,7 @@ describe('createRealService', () => {
         wrongDelete: 'AccountError:wrong-password',
         offline: 'AccountError:offline',
         limited: 'AccountError:rate-limited',
+        closed: 'AccountError:registration-closed',
       });
     });
 

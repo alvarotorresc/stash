@@ -3,6 +3,8 @@ export interface AccountsEnv {
   readonly DB: D1Database;
   /** Secret key for every HMAC the Worker computes. Set with `wrangler secret put PEPPER`. */
   readonly PEPPER?: string;
+  /** New accounts are accepted only when this is exactly `true`. Set in `wrangler.toml`. */
+  readonly REGISTRATION_OPEN?: string;
 }
 
 /** A pepper shorter than this is treated as missing: 32 characters of a random secret. */

@@ -72,7 +72,10 @@ async function proveLoginKey(context: Context, user: UserRow, key: Uint8Array): 
 }
 
 async function register(context: Context): Promise<Response> {
-  const { request, db, pepper, now } = context;
+  const { request, env, db, pepper, now } = context;
+  if (env.REGISTRATION_OPEN !== 'true') {
+    throw new ApiError('REGISTRATION_CLOSED', 'New accounts are not accepted', 403);
+  }
   const body = await readJsonBody(request);
   const address = email(body.email);
   const keys = accountSetup(body.keys);

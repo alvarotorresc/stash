@@ -79,6 +79,7 @@ export interface Session {
 export type AccountErrorCode =
   | 'invalid-credentials'
   | 'email-taken'
+  | 'registration-closed'
   | 'weak-password'
   | 'invalid-code'
   | 'wrong-password'

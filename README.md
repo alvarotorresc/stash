@@ -48,6 +48,10 @@ See `.env.example`. The Worker needs one secret, `PEPPER`:
   `openssl rand -base64 48`. Without it, every account route answers 500.
 - The pepper cannot be rotated yet (see `apps/api/README.md`): keep it.
 
+`REGISTRATION_OPEN`, in `apps/api/wrangler.toml`, controls new accounts: they are accepted only
+while it is `"true"`. It is `"false"` by default; set it to `"true"` in `apps/api/.dev.vars` to
+register locally, or in `wrangler.toml` to open registration on your own deployment.
+
 ### Database
 
 D1 migrations live in `apps/api/migrations`. The tests apply them to a local database
