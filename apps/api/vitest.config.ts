@@ -9,6 +9,8 @@ export default defineConfig({
         bindings: {
           // Test-only value; production reads it from `wrangler secret put PEPPER`.
           PEPPER: 'test-pepper-not-a-secret-0123456789abcdef',
+          // The deployed value keeps registration closed; the tests need accounts.
+          REGISTRATION_OPEN: 'true',
           // Vitest runs from this package's directory.
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
         },

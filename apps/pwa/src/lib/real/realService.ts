@@ -26,6 +26,8 @@ function accountError(failure: unknown, action: AccountAction): unknown {
       );
     case 'EMAIL_TAKEN':
       return new AccountError('email-taken');
+    case 'REGISTRATION_CLOSED':
+      return new AccountError('registration-closed');
     case 'RATE_LIMITED':
       return new AccountError('rate-limited');
     case 'NETWORK_ERROR':

@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { API_PATHS } from '@stash/core/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleAccountsRequest, isAccountsPath } from '../src/accounts/routes';
-import { BASE_URL, errorOf, uniqueEmail } from './helpers';
+import { accountSetup, BASE_URL, errorOf, register, uniqueEmail } from './helpers';
 
 function prelogin(): Request {
   return new Request(`${BASE_URL}${API_PATHS.prelogin}`, {
@@ -58,6 +58,51 @@ describe('handleAccountsRequest', () => {
     await handleAccountsRequest(prelogin(), { DB: broken, PEPPER: env.PEPPER });
 
     expect(error).toHaveBeenCalledWith('accounts: unexpected error');
+  });
+});
+
+describe('closed registration', () => {
+  it.each([
+    ['missing', undefined],
+    ['false', 'false'],
+    ['not exactly true', 'TRUE'],
+  ])('should refuse a new account when the setting is %s', async (_case, open) => {
+    const email = uniqueEmail();
+    const request = new Request(`${BASE_URL}${API_PATHS.register}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, keys: accountSetup() }),
+    });
+
+    const res = await handleAccountsRequest(request, {
+      DB: env.DB,
+      PEPPER: env.PEPPER,
+      REGISTRATION_OPEN: open,
+    });
+
+    const stored = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
+    expect({ ...(await errorOf(res)), stored }).toEqual({
+      status: 403,
+      code: 'REGISTRATION_CLOSED',
+      stored: null,
+    });
+  });
+
+  it('should still let an existing account log in', async () => {
+    const { email, keys } = await register();
+    const request = new Request(`${BASE_URL}${API_PATHS.login}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, loginKey: keys.loginKey }),
+    });
+
+    const res = await handleAccountsRequest(request, {
+      DB: env.DB,
+      PEPPER: env.PEPPER,
+      REGISTRATION_OPEN: 'false',
+    });
+
+    expect(res.status).toBe(200);
   });
 });
 

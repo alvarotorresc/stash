@@ -35,6 +35,10 @@ invocation_logs = false
 [observability.traces]
 enabled = false
 
+# New accounts are only accepted while this is exactly "true". Existing accounts are not affected.
+[vars]
+REGISTRATION_OPEN = "false"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "stash"

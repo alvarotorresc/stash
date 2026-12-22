@@ -6,6 +6,7 @@ declare namespace Cloudflare {
   interface Env {
     DB: D1Database;
     PEPPER: string;
+    REGISTRATION_OPEN: string;
     TEST_MIGRATIONS: import('cloudflare:test').D1Migration[];
   }
 }
