@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FIREFOX_EXTENSION_URL } from '../lib/extension';
 import { setFeedbackSettings, unlockFeedback } from '../lib/feedback';
 import { renderApp } from '../test-utils';
 
@@ -45,6 +46,36 @@ describe('Settings', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Exportar todo/ }));
 
     expect(await screen.findByText(/No se ha podido preparar el archivo/)).toBeTruthy();
+  });
+
+  describe('extension', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('should open the signed extension on desktop Firefox', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+        'Mozilla/5.0 (X11; Linux x86_64; rv:158.0) Gecko/20100101 Firefox/158.0',
+      );
+      const opened: string[] = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        opened.push(this.getAttribute('href') ?? '');
+      });
+      await renderApp('#/ajustes');
+
+      await fireEvent.click(screen.getByRole('button', { name: /Instalar la extensión/ }));
+
+      expect(opened).toEqual([FIREFOX_EXTENSION_URL]);
+      // The file has to be there: a missing one would answer with the app's HTML.
+      const files = Object.keys(import.meta.glob('../../public/extension/*.xpi'));
+      expect(files).toEqual([`../../public${FIREFOX_EXTENSION_URL}`]);
+    });
+
+    it('should not offer it on other browsers', async () => {
+      await renderApp('#/ajustes');
+
+      expect(screen.queryByRole('button', { name: /Instalar la extensión/ })).toBeNull();
+    });
   });
 
   describe('discarded in the previous version', () => {
