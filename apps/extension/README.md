@@ -74,6 +74,10 @@ them with while locked. Logging out deletes them.
 | `lib/storage.ts`            | `SessionStore` over `storage.local`, and the links waiting.          |
 | `lib/service.ts`, `mock.ts` | The service interface and the in-memory example (component tests).   |
 
+The toolbar and store icons in `public/icon` come from `icon-source.svg`; run
+`scripts/render-icons.sh` after changing it. The version users see is the one in `package.json`:
+raise it for every upload, AMO rejects a repeated one.
+
 ## Commands
 
 From the repository root, after `pnpm install`:
