@@ -117,8 +117,15 @@ pnpm --filter @stash/extension test         # tests with coverage
    host first (no new permission, it is the declared one). If calls to the API still fail, check
    that `stash.alvarotc.com` is allowed under `about:addons` → Stash → Permissions.
 
-Release Firefox only installs signed add-ons; for daily use without the store, sign the Firefox
-zip as an unlisted add-on on AMO.
+Release Firefox only installs signed add-ons. The app offers the signed one in Ajustes, on desktop
+Firefox. To release a version:
+
+1. Raise `version` in `package.json` and run `zip`.
+2. Sign the Firefox zip on AMO as an unlisted add-on, with the sources zip.
+3. Replace the `.xpi` in `apps/pwa/public/extension`, update `FIREFOX_EXTENSION_URL` in
+   `apps/pwa/src/lib/extension.ts`, and deploy.
+
+It does not update itself: install the new version from Ajustes.
 
 ## Rebuilding from the sources zip (AMO reviewers)
 

@@ -9,6 +9,7 @@
     SubpageBar,
   } from '@stash/ui';
   import { useApp } from '../lib/app.svelte';
+  import { FIREFOX_EXTENSION_URL, canInstallFirefoxExtension } from '../lib/extension';
   import { getFeedbackSettings, setFeedbackSettings, unlockFeedback } from '../lib/feedback';
   import { shortDate } from '../lib/format';
   import { AccountError } from '../lib/service';
@@ -39,6 +40,15 @@
   let exportFailed = $state(false);
   let changingPassword = $state(false);
   let passwordChanged = $state(false);
+
+  const extensionAvailable = canInstallFirefoxExtension();
+
+  /** Firefox opens its own install prompt for a signed .xpi; the page stays where it is. */
+  function installExtension() {
+    const link = document.createElement('a');
+    link.href = FIREFOX_EXTENSION_URL;
+    link.click();
+  }
 
   function download(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
@@ -177,6 +187,17 @@
       <p>Al guardar, borrar, deshacer, en los errores y al vaciar la Bandeja.</p>
     </li>
   </SettingsGroup>
+
+  {#if extensionAvailable}
+    <SettingsGroup title="Navegador">
+      <SettingsRow
+        icon="plus"
+        label="Instalar la extensión"
+        description="Guarda en Stash la página que tengas abierta en Firefox."
+        onclick={installExtension}
+      />
+    </SettingsGroup>
+  {/if}
 
   <SettingsGroup title="Tus datos">
     <SettingsRow
